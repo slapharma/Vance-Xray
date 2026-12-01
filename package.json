@@ -1,0 +1,11 @@
+{
+  "name": "gut-explorer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Educational 3D view of the digestive tract for the VANCE Health Hub. Not a tool to diagnose or treat.",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --test tests/*.test.js"
+  }
+}

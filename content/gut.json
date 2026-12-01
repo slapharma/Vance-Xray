@@ -1,0 +1,622 @@
+{
+  "reviewStatus": "DRAFT. Not reviewed by a clinician. Do not publish.",
+  "retrieved": "2026-11-30",
+  "notice": {
+    "short": "This is an educational picture. It cannot diagnose or treat any condition.",
+    "help": "In an emergency call 999. For urgent advice that is not an emergency, call NHS 111. For anything else, speak to your GP or specialist team.",
+    "symptoms": "Many conditions have the same symptoms. Symptoms alone cannot tell you which condition you have. Only a doctor can make a diagnosis.",
+    "diagram": "This is a diagram of an example. It is not a stage of your condition, and it does not show your body.",
+    "caption": "Example diagram. This is not your body.",
+    "hidden": "The picture does not change for this condition. The highlighted area shows the part of the gut that it involves.",
+    "model": "The model is one adult from an anatomy dataset. It is placed on your picture as a guide. It is not a scan of you, and real bodies and real disease look different in each person."
+  },
+  "sources": {
+    "N-CD": {
+      "name": "NHS: Crohn's disease",
+      "url": "https://www.nhs.uk/conditions/crohns-disease/"
+    },
+    "N-UC": {
+      "name": "NHS: Ulcerative colitis",
+      "url": "https://www.nhs.uk/conditions/ulcerative-colitis/"
+    },
+    "N-DD": {
+      "name": "NHS: Diverticular disease and diverticulitis",
+      "url": "https://www.nhs.uk/conditions/diverticular-disease-and-diverticulitis/"
+    },
+    "N-IBD": {
+      "name": "NHS: Inflammatory bowel disease",
+      "url": "https://www.nhs.uk/conditions/inflammatory-bowel-disease/"
+    },
+    "N-IBS-S": {
+      "name": "NHS: IBS symptoms",
+      "url": "https://www.nhs.uk/conditions/irritable-bowel-syndrome-ibs/symptoms/"
+    },
+    "N-IBS-W": {
+      "name": "NHS: What is IBS",
+      "url": "https://www.nhs.uk/conditions/irritable-bowel-syndrome-ibs/what-is-ibs/"
+    },
+    "N-BC-S": {
+      "name": "NHS: Bowel cancer symptoms",
+      "url": "https://www.nhs.uk/conditions/bowel-cancer/symptoms/"
+    },
+    "N-BC-W": {
+      "name": "NHS: What is bowel cancer",
+      "url": "https://www.nhs.uk/conditions/bowel-cancer/what-is-bowel-cancer/"
+    },
+    "N-POL": {
+      "name": "NHS: Bowel polyps",
+      "url": "https://www.nhs.uk/conditions/bowel-polyps/"
+    },
+    "N-APP": {
+      "name": "NHS: Appendicitis",
+      "url": "https://www.nhs.uk/conditions/appendicitis/"
+    },
+    "G-CD": {
+      "name": "Guts UK: Crohn's disease",
+      "url": "https://gutscharity.org.uk/advice-and-information/conditions/crohns-disease/"
+    },
+    "G-UC": {
+      "name": "Guts UK: Ulcerative colitis",
+      "url": "https://gutscharity.org.uk/advice-and-information/conditions/ulcerative-colitis/"
+    },
+    "G-DD": {
+      "name": "Guts UK: Diverticular disease",
+      "url": "https://gutscharity.org.uk/advice-and-information/conditions/diverticular-disease/"
+    },
+    "G-MC": {
+      "name": "Guts UK: Microscopic colitis",
+      "url": "https://gutscharity.org.uk/advice-and-information/conditions/microscopic-colitis/"
+    },
+    "G-IBS": {
+      "name": "Guts UK: Irritable bowel syndrome",
+      "url": "https://gutscharity.org.uk/advice-and-information/conditions/irritable-bowel-syndrome/"
+    },
+    "G-BC": {
+      "name": "Guts UK: Bowel cancer",
+      "url": "https://gutscharity.org.uk/advice-and-information/conditions/bowel-cancer/"
+    },
+    "C-CD": {
+      "name": "Crohn's & Colitis UK: Crohn's disease",
+      "url": "https://crohnsandcolitis.org.uk/info-support/information-about-crohns-and-colitis/all-information-about-crohns-and-colitis/understanding-crohns-and-colitis/crohns-disease"
+    },
+    "C-UC": {
+      "name": "Crohn's & Colitis UK: Ulcerative colitis",
+      "url": "https://crohnsandcolitis.org.uk/info-support/information-about-crohns-and-colitis/all-information-about-crohns-and-colitis/understanding-crohns-and-colitis/ulcerative-colitis"
+    },
+    "C-MC": {
+      "name": "Crohn's & Colitis UK: Microscopic colitis",
+      "url": "https://crohnsandcolitis.org.uk/info-support/information-about-crohns-and-colitis/all-information-about-crohns-and-colitis/understanding-crohns-and-colitis/microscopic-colitis"
+    },
+    "G-PLUMB": {
+      "name": "Guts UK: Our personal plumbing system",
+      "url": "https://gutscharity.org.uk/advice-and-information/health-and-lifestyle/our-personal-plumbing-system/"
+    },
+    "G-EAT": {
+      "name": "Guts UK: Healthy eating",
+      "url": "https://gutscharity.org.uk/advice-and-information/health-and-lifestyle/healthy-eating/"
+    },
+    "G-UP": {
+      "name": "Guts UK: The upper GI tract",
+      "url": "https://gutscharity.org.uk/2025/07/the-upper-gi-tract/"
+    },
+    "G-LOW": {
+      "name": "Guts UK: The lower GI tract",
+      "url": "https://gutscharity.org.uk/2025/08/the-lower-gi-tract/"
+    }
+  },
+  "organs": [
+    {
+      "id": "mouth",
+      "name": "Mouth and salivary glands",
+      "parts": [
+        "mouth",
+        "glands"
+      ],
+      "text": "Your teeth chew food into small pieces so that it moves down easily. Saliva contains an enzyme that starts to break down carbohydrate.",
+      "sources": [
+        "G-PLUMB",
+        "G-EAT"
+      ]
+    },
+    {
+      "id": "oesophagus",
+      "name": "Oesophagus (food pipe)",
+      "parts": [
+        "oesophagus"
+      ],
+      "text": "Waves of muscle movement push food down to the stomach. A valve at the lower end opens for food and then closes to keep the stomach contents down.",
+      "sources": [
+        "G-PLUMB",
+        "G-UP"
+      ]
+    },
+    {
+      "id": "stomach",
+      "name": "Stomach",
+      "parts": [
+        "stomach"
+      ],
+      "text": "The stomach stores food and churns it with acid and enzymes. A layer of mucus protects the stomach wall. The mixture then passes slowly into the small bowel.",
+      "sources": [
+        "G-EAT",
+        "G-PLUMB",
+        "G-UP"
+      ]
+    },
+    {
+      "id": "liver",
+      "name": "Liver",
+      "parts": [
+        "liver"
+      ],
+      "text": "The liver makes bile, which helps you digest fat. It also processes nutrients from the blood, stores fuel, and breaks down alcohol and medicines.",
+      "sources": [
+        "G-EAT",
+        "G-PLUMB"
+      ]
+    },
+    {
+      "id": "gallbladder",
+      "name": "Gallbladder",
+      "parts": [
+        "gallbladder"
+      ],
+      "text": "The gallbladder stores bile from the liver. It releases bile into the small bowel when fatty food arrives.",
+      "sources": [
+        "G-PLUMB",
+        "G-EAT"
+      ]
+    },
+    {
+      "id": "pancreas",
+      "name": "Pancreas",
+      "parts": [
+        "pancreas"
+      ],
+      "text": "The pancreas makes enzymes that digest protein, starch and fat. It also makes a fluid that neutralises stomach acid, and it makes insulin.",
+      "sources": [
+        "G-PLUMB",
+        "G-EAT",
+        "G-UP"
+      ]
+    },
+    {
+      "id": "duodenum",
+      "name": "Small bowel: duodenum",
+      "parts": [
+        "duodenum"
+      ],
+      "text": "The duodenum is the first part of the small bowel. Bile and enzymes from the pancreas join the food here.",
+      "sources": [
+        "G-PLUMB",
+        "G-LOW"
+      ]
+    },
+    {
+      "id": "jejunum",
+      "name": "Small bowel: jejunum",
+      "parts": [
+        "jejunum"
+      ],
+      "text": "The jejunum is the middle part of the small bowel. Most nutrients pass into the blood here.",
+      "sources": [
+        "G-PLUMB",
+        "G-LOW",
+        "G-EAT"
+      ]
+    },
+    {
+      "id": "ileum",
+      "name": "Small bowel: ileum",
+      "parts": [
+        "ileum"
+      ],
+      "text": "The ileum is the last part of the small bowel. It absorbs vitamin B12 and bile salts, which go back to the liver.",
+      "sources": [
+        "G-PLUMB",
+        "G-LOW"
+      ]
+    },
+    {
+      "id": "caecum",
+      "name": "Caecum and appendix",
+      "parts": [
+        "caecum",
+        "appendix"
+      ],
+      "text": "The caecum is where the small bowel joins the large bowel. The appendix is a small pouch attached to the bowel in the lower right of the tummy.",
+      "sources": [
+        "N-APP"
+      ],
+      "reviewNote": "No approved source was found for what the caecum does. The first sentence is general anatomy and needs a clinician check."
+    },
+    {
+      "id": "colon",
+      "name": "Large bowel (colon)",
+      "parts": [
+        "ascending",
+        "transverse",
+        "descending",
+        "sigmoid"
+      ],
+      "text": "The colon absorbs water and salts. Gut microbes ferment fibre here. Over a day or two the remainder becomes solid stool. The colon goes up the right side, across the tummy, and down the left side.",
+      "sources": [
+        "G-PLUMB",
+        "G-LOW",
+        "N-BC-W"
+      ],
+      "reviewNote": "The sources describe the colon as one organ. They give no separate function for each section. The last sentence (route) is general anatomy and needs a clinician check."
+    },
+    {
+      "id": "rectum",
+      "name": "Rectum",
+      "parts": [
+        "rectum"
+      ],
+      "text": "The rectum receives stool and stores it until it leaves the body.",
+      "sources": [
+        "G-PLUMB",
+        "G-LOW"
+      ]
+    },
+    {
+      "id": "anus",
+      "name": "Anus",
+      "parts": [
+        "anus"
+      ],
+      "text": "The anus is the opening where stool leaves the body. Two rings of muscle control it. The inner ring relaxes by itself when the rectum is full. You control the outer ring.",
+      "sources": [
+        "G-LOW"
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "crohns",
+      "name": "Crohn's disease",
+      "hubUrl": "https://vancehealthhub.co.uk/crohns-disease/",
+      "pattern": "patchy",
+      "where": "Crohn's disease can affect any part of the gut, from the mouth to the anus. It is most common at the end of the small bowel and in the colon.",
+      "change": "Parts of the gut become swollen, inflamed and ulcerated. The inflammation is in patches, with healthy gut between them. It can go through all the layers of the bowel wall.",
+      "steps": [
+        {
+          "label": "Healthy",
+          "text": "The lining of the bowel is smooth and not inflamed.",
+          "levels": {}
+        },
+        {
+          "label": "Small ulcers in patches",
+          "text": "Inflammation starts in patches. Small ulcers form, with healthy gut between the patches.",
+          "levels": {
+            "ileum": 0.4,
+            "caecum": 0.3,
+            "ascending": 0.25
+          }
+        },
+        {
+          "label": "Larger, deeper ulcers",
+          "text": "The ulcers become larger and deeper. More patches can appear in the colon.",
+          "levels": {
+            "ileum": 0.7,
+            "caecum": 0.55,
+            "ascending": 0.5,
+            "transverse": 0.35,
+            "descending": 0.3
+          }
+        },
+        {
+          "label": "Thick wall and narrowing",
+          "text": "The bowel wall becomes thick. Scar tissue can make a section narrow. This is called a stricture.",
+          "levels": {
+            "ileum": 1,
+            "caecum": 0.8,
+            "ascending": 0.7,
+            "transverse": 0.55,
+            "descending": 0.5,
+            "sigmoid": 0.4,
+            "rectum": 0.3
+          }
+        }
+      ],
+      "symptoms": [
+        "Diarrhoea",
+        "Blood or mucus in your poo",
+        "Tummy pain",
+        "Pain or soreness around your bottom",
+        "Tiredness and feeling generally unwell",
+        "Low appetite and weight loss",
+        "Mouth ulcers",
+        "Joint pain, sore eyes or a skin rash"
+      ],
+      "urgent": [
+        "Ask for an urgent GP appointment or call 111 if your poo is black or dark red, or you have bloody diarrhoea.",
+        "Call 999 or go to A&E if you have severe tummy pain, bleeding from your bottom that does not stop, a lot of blood or large clots, or you vomit blood."
+      ],
+      "sources": [
+        "N-CD",
+        "N-IBD",
+        "G-CD",
+        "C-CD"
+      ],
+      "reviewNote": "The picture shows the end of the small bowel and the colon only. Crohn's disease in the mouth, oesophagus or stomach is not drawn."
+    },
+    {
+      "id": "uc",
+      "name": "Ulcerative colitis",
+      "hubUrl": "https://vancehealthhub.co.uk/ulcerative-colitis/",
+      "pattern": "continuous",
+      "where": "Ulcerative colitis affects the rectum and the colon. It usually starts in the rectum and the lower colon. In some people it stays in the rectum. In others it reaches all of the colon.",
+      "change": "The inner lining of the bowel becomes inflamed and swollen. It can bleed, and ulcers can form. The inflammation is continuous from the rectum upward. It is not in patches.",
+      "steps": [
+        {
+          "label": "Healthy",
+          "text": "The lining of the bowel is smooth and not inflamed.",
+          "levels": {}
+        },
+        {
+          "label": "Mild",
+          "text": "Mild disease can look almost normal. The picture shows the rectum only.",
+          "levels": {
+            "rectum": 0.35
+          }
+        },
+        {
+          "label": "More active",
+          "text": "The lining becomes red, swollen and fragile. The picture shows the left side of the colon.",
+          "levels": {
+            "rectum": 0.7,
+            "sigmoid": 0.6,
+            "descending": 0.5
+          }
+        },
+        {
+          "label": "Severe",
+          "text": "Severe disease is very red with ulcers. The picture shows all of the colon.",
+          "levels": {
+            "rectum": 1,
+            "sigmoid": 0.95,
+            "descending": 0.9,
+            "transverse": 0.85,
+            "ascending": 0.8,
+            "caecum": 0.75
+          }
+        }
+      ],
+      "symptoms": [
+        "Diarrhoea, which may contain blood, mucus or pus",
+        "Tummy pain, often on the lower left, which may ease after a poo",
+        "A frequent or urgent need to poo, also at night",
+        "A feeling that you need to poo when your bowel is empty",
+        "Bleeding from your bottom",
+        "Wind and bloating",
+        "Tiredness, low appetite and weight loss"
+      ],
+      "urgent": [
+        "Ask for an urgent GP appointment or call 111 if you have very bad or bloody diarrhoea, a high temperature or shivers, a fast heartbeat, or you cannot pass wind or poo.",
+        "Call 999 or go to A&E if you have severe tummy pain, bleeding from your bottom that does not stop, a lot of blood or large clots, or you vomit blood."
+      ],
+      "sources": [
+        "N-UC",
+        "G-UC",
+        "C-UC"
+      ],
+      "reviewNote": "How far the disease extends and how severe it is are two different things. The slider changes both together to keep the picture simple. A clinician must confirm that this is acceptable."
+    },
+    {
+      "id": "diverticular",
+      "name": "Diverticular disease and diverticulitis",
+      "hubUrl": "https://vancehealthhub.co.uk/diverticular-disease/",
+      "pattern": "pouches",
+      "where": "Diverticular disease affects the large bowel, most often on the lower left side.",
+      "change": "Small bulges or pouches stick out from the wall of the large bowel. They form at weak points in the wall. In diverticulitis one or more pouches become inflamed or infected.",
+      "steps": [
+        {
+          "label": "Healthy",
+          "text": "The wall of the large bowel has no pouches.",
+          "levels": {},
+          "pouches": 0,
+          "inflamed": 0
+        },
+        {
+          "label": "Pouches form",
+          "text": "Pressure pushes the inner lining out through weak points in the wall. Small pouches form.",
+          "levels": {},
+          "pouches": 5,
+          "inflamed": 0
+        },
+        {
+          "label": "More pouches",
+          "text": "More pouches can form with time. Many people with pouches have no symptoms.",
+          "levels": {},
+          "pouches": 12,
+          "inflamed": 0
+        },
+        {
+          "label": "Diverticulitis",
+          "text": "One or more pouches become inflamed or infected. This is diverticulitis.",
+          "levels": {
+            "descending": 0.35,
+            "sigmoid": 0.45
+          },
+          "pouches": 12,
+          "inflamed": 2
+        }
+      ],
+      "symptoms": [
+        "Tummy pain, usually on the lower left, which can be worse after food",
+        "Pain that eases after a poo or passing wind",
+        "Constipation, diarrhoea or both",
+        "Bloating",
+        "Blood in your poo",
+        "In diverticulitis: constant, more severe pain and a high temperature"
+      ],
+      "urgent": [
+        "Ask for an urgent GP appointment or call 111 if you have blood or mucus in your poo, tummy pain that gets worse or does not go away, a high temperature or shivers, or you keep being sick.",
+        "Call 999 or go to A&E if you have severe tummy pain with vomiting, a swollen tummy or you cannot pass poo or wind, heavy bleeding from your bottom, or signs of sepsis such as confusion, pale or blotchy skin, or fast breathing."
+      ],
+      "sources": [
+        "N-DD",
+        "G-DD"
+      ],
+      "reviewNote": "'Many people with pouches have no symptoms' needs a source check. The pages read do not name the sigmoid colon as the usual site; the picture puts the pouches on the lower left colon."
+    },
+    {
+      "id": "ibd",
+      "name": "Inflammatory bowel disease (IBD)",
+      "hubUrl": "https://vancehealthhub.co.uk/inflammatory-bowel-disease/",
+      "pattern": "umbrella",
+      "where": "IBD is a name for a group of conditions. The part of the gut that is affected depends on the type.",
+      "change": "The immune system is thought to attack the bowel, which becomes inflamed. The main types are Crohn's disease, ulcerative colitis and microscopic colitis. Select one of them to see its picture.",
+      "linked": [
+        "crohns",
+        "uc",
+        "microscopic"
+      ],
+      "steps": [],
+      "symptoms": [
+        "Diarrhoea that lasts longer than 4 weeks",
+        "Tummy pain",
+        "Blood or mucus in your poo",
+        "Bleeding from your bottom",
+        "Tiredness all the time",
+        "Weight loss without trying"
+      ],
+      "urgent": [
+        "See a GP if you have diarrhoea for more than 7 days, tummy pain or bloating that does not go away or keeps coming back, blood or mucus in your poo, or weight loss without trying.",
+        "Call 999 or go to A&E if you have severe tummy pain, bleeding from your bottom that does not stop, a lot of blood or large clots, or you vomit blood."
+      ],
+      "sources": [
+        "N-IBD"
+      ]
+    },
+    {
+      "id": "microscopic",
+      "name": "Microscopic colitis",
+      "hubUrl": "https://vancehealthhub.co.uk/microscopic-colitis/",
+      "pattern": "hidden",
+      "where": "Microscopic colitis affects the colon.",
+      "change": "The colon usually looks healthy to the eye, so this picture does not change. The inflammation shows only when a small sample of the lining is examined under a microscope. In one type there are more white blood cells in the lining. In the other type a layer of collagen is thicker than usual.",
+      "highlight": [
+        "caecum",
+        "ascending",
+        "transverse",
+        "descending",
+        "sigmoid"
+      ],
+      "steps": [],
+      "symptoms": [
+        "Watery diarrhoea that continues for a long time",
+        "A sudden, urgent need to poo, also at night",
+        "Tummy pain or cramps",
+        "Bloating and wind",
+        "Bowel leakage or accidents",
+        "Tiredness",
+        "Weight loss"
+      ],
+      "urgent": [
+        "Speak to your GP about symptoms that continue. In an emergency call 999, and for urgent advice call NHS 111."
+      ],
+      "sources": [
+        "C-MC",
+        "G-MC",
+        "N-IBD"
+      ],
+      "reviewNote": "No source gives a list of urgent signs that is specific to microscopic colitis. The NHS has no page for this condition."
+    },
+    {
+      "id": "ibs",
+      "name": "Irritable bowel syndrome (IBS)",
+      "hubUrl": "https://vancehealthhub.co.uk/irritable-bowel-syndrome/",
+      "pattern": "hidden",
+      "where": "IBS affects how the bowel works. The sources do not name one section.",
+      "change": "This picture does not change, because IBS is a problem with how the gut and the brain work together. The nerves of the gut are too sensitive to normal movement. There is no test for IBS. Tests are done to rule out other conditions.",
+      "highlight": [
+        "jejunum",
+        "ileum",
+        "caecum",
+        "ascending",
+        "transverse",
+        "descending",
+        "sigmoid",
+        "rectum"
+      ],
+      "steps": [],
+      "symptoms": [
+        "Tummy pain or cramps, often worse after food and better after a poo",
+        "Bloating",
+        "Diarrhoea",
+        "Constipation",
+        "Wind",
+        "Mucus in your poo",
+        "Tiredness",
+        "Feeling sick"
+      ],
+      "urgent": [
+        "Ask for an urgent GP appointment or call 111 if you have lost a lot of weight for no reason, you have bleeding from your bottom or bloody diarrhoea, you have a hard lump or swelling in your tummy, or you have shortness of breath, a noticeable heartbeat and pale skin."
+      ],
+      "sources": [
+        "N-IBS-S",
+        "N-IBS-W",
+        "G-IBS"
+      ],
+      "reviewNote": "'The bowel looks normal in IBS' is implied by the sources and not stated. The hub page says 'after age 50' and Guts UK says 'over 40' for a change of bowel habit, so no age is given here."
+    },
+    {
+      "id": "cancer",
+      "name": "Colorectal (bowel) cancer",
+      "hubUrl": "https://vancehealthhub.co.uk/colorectal-cancer/",
+      "pattern": "growth",
+      "where": "Bowel cancer can start anywhere in the large bowel, which is the colon and the rectum.",
+      "change": "Bowel cancer usually starts as a polyp. A polyp is a small growth on the lining of the bowel. Some polyps can become cancer. A cancer can grow through the bowel wall, and it can sometimes block the bowel. The picture shows one example position.",
+      "steps": [
+        {
+          "label": "Healthy",
+          "text": "The lining of the bowel has no growths.",
+          "levels": {},
+          "growth": 0
+        },
+        {
+          "label": "A small polyp",
+          "text": "A polyp is a small raised growth on the inner lining. Polyps are not usually cancer.",
+          "levels": {},
+          "growth": 0.3
+        },
+        {
+          "label": "A larger growth",
+          "text": "If a polyp is not removed, it can become cancer in some people.",
+          "levels": {},
+          "growth": 0.65
+        },
+        {
+          "label": "A tumour",
+          "text": "The growth spreads through the bowel wall and forms a tumour. A tumour can sometimes block the bowel.",
+          "levels": {},
+          "growth": 1
+        }
+      ],
+      "symptoms": [
+        "A change in your poo that is not usual for you, such as softer poo, diarrhoea or constipation",
+        "A need to poo more or less often than usual",
+        "Blood in your poo, which can look red or black",
+        "Bleeding from your bottom",
+        "A feeling that you still need to poo after you have been",
+        "Tummy pain, a lump in your tummy, or bloating",
+        "Weight loss without trying",
+        "Tiredness or shortness of breath"
+      ],
+      "urgent": [
+        "See a GP if you have any of these symptoms. Early bowel cancer often has no symptoms, so take part in bowel screening when you are invited.",
+        "Ask for an urgent GP appointment or call 111 if your poo is black or dark red, or you have bloody diarrhoea.",
+        "Call 999 or go to A&E if bleeding from your bottom does not stop, or there is a lot of blood or large clots."
+      ],
+      "sources": [
+        "N-BC-S",
+        "N-BC-W",
+        "N-POL",
+        "G-BC"
+      ],
+      "reviewNote": "'Polyps are not usually cancer' and the screening sentence need a source check. The growth is drawn on the outside of the bowel so that it is visible; a real polyp is on the inner lining."
+    }
+  ]
+}

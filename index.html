@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gut X-Ray | Vance Health Hub</title>
+<meta name="description" content="An educational X-ray style view of the digestive system, from the mouth to the anus. It cannot diagnose or treat any condition.">
+<meta name="theme-color" content="#008080">
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="title">
+      <p class="eyebrow">Vance Health Hub</p>
+      <h1>Gut X-Ray</h1>
+    </div>
+    <div class="top-tools">
+      <label class="camera-box" id="camera-box" hidden>
+        <span>Camera</span>
+        <select id="camera" aria-label="Choose a camera"></select>
+      </label>
+      <div class="modes" role="group" aria-label="View">
+        <button type="button" data-mode="mirror" aria-pressed="false">X-Ray</button>
+        <button type="button" data-mode="explore" aria-pressed="false">No camera</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage" id="stage" aria-label="X-ray view of the digestive system">
+      <video id="video" playsinline muted></video>
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <canvas id="hud" aria-hidden="true"></canvas>
+      <p class="stage-caption" id="stage-caption" hidden></p>
+      <div class="welcome" id="welcome">
+        <h2>See where your digestive system is</h2>
+        <p>The X-ray draws the digestive system and the skeleton on your camera picture. Stand back so that the camera can see your shoulders and your hips. Your video stays on this device. It is not recorded and it is not sent anywhere.</p>
+        <button class="primary" id="start-mirror" type="button">Start the X-ray</button>
+        <button class="secondary" id="start-explore" type="button">Use it with no camera</button>
+        <p class="small">Choose "no camera" if you have no camera, or if you cannot stand back from it.</p>
+      </div>
+    </section>
+
+    <div class="side">
+      <p id="status" class="status" role="status" aria-live="polite">Select a view to start.</p>
+
+      <div class="tabs" role="tablist" aria-label="Contents">
+        <button type="button" role="tab" id="tab-organs" aria-controls="panel-organs" aria-selected="true">Organs</button>
+        <button type="button" role="tab" id="tab-conditions" aria-controls="panel-conditions" aria-selected="false" tabindex="-1">Conditions</button>
+        <button type="button" role="tab" id="tab-display" aria-controls="panel-display" aria-selected="false" tabindex="-1">Display</button>
+        <button type="button" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1">About</button>
+      </div>
+
+      <section class="panel" id="panel-organs" role="tabpanel" aria-labelledby="tab-organs">
+        <ol class="picks" id="organ-list"></ol>
+      </section>
+      <section class="panel" id="panel-conditions" role="tabpanel" aria-labelledby="tab-conditions" hidden>
+        <ol class="picks" id="condition-list"></ol>
+      </section>
+      <section class="panel" id="panel-display" role="tabpanel" aria-labelledby="tab-display" hidden>
+        <label class="check"><input type="checkbox" data-setting="labels">Organ names</label>
+        <label class="check"><input type="checkbox" data-setting="accessory">Liver, gallbladder and pancreas</label>
+        <label class="check"><input type="checkbox" data-setting="skeleton">Skeleton</label>
+        <label class="check"><input type="checkbox" data-setting="outline">Body outline</label>
+        <div class="segmented" role="group" aria-label="Look">
+          <label><input type="radio" name="look" value="xray" data-setting="look"><span>X-ray</span></label>
+          <label><input type="radio" name="look" value="solid" data-setting="look"><span>Solid</span></label>
+        </div>
+        <div class="row"><label for="brightness">Brightness</label><input id="brightness" type="range" data-setting="brightness"></div>
+        <div class="row" id="real-row"><label for="real">Real picture visible</label><output data-for="real" data-format="percent"></output><input id="real" type="range" data-setting="real"></div>
+        <div id="fit-box">
+          <h3 class="sub">Fit to my body</h3>
+          <div class="row"><label for="size">Size</label><output data-for="size" data-format="percent"></output><input id="size" type="range" data-setting="size"></div>
+          <div class="row"><label for="width">Width</label><output data-for="width" data-format="percent"></output><input id="width" type="range" data-setting="width"></div>
+          <div class="row"><label for="height">Height</label><output data-for="height" data-format="percent"></output><input id="height" type="range" data-setting="height"></div>
+          <div class="row"><label for="shiftX">Left / right</label><output data-for="shiftX" data-format="cm"></output><input id="shiftX" type="range" data-setting="shiftX"></div>
+          <div class="row"><label for="shiftY">Up / down</label><output data-for="shiftY" data-format="cm"></output><input id="shiftY" type="range" data-setting="shiftY"></div>
+          <button class="text-button" id="fit-reset" type="button">Reset the fit</button>
+        </div>
+      </section>
+      <section class="panel notes" id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+        <p id="notice-model">The model is one adult from an anatomy dataset. It is not a scan of you.</p>
+        <p>This tool gives general information only. It does not replace advice from your doctor or specialist team. It does not ask about your health and it stores no health information.</p>
+        <p>Anatomy models: BodyParts3D, © The Database Center for Life Science licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution 4.0 International</a>. The meshes were joined, simplified and converted for this tool.</p>
+      </section>
+
+      <article class="card info" id="card" aria-live="polite">
+        <p class="eyebrow">Start here</p>
+        <h3>Follow your food from the mouth to the anus</h3>
+        <p>Start the X-ray or the no camera view. Then select an organ or a condition.</p>
+      </article>
+      <button class="text-button" id="clear" type="button" hidden>Show the full digestive system</button>
+    </div>
+  </main>
+
+  <footer class="bottom">
+    <aside class="notice" aria-label="Important">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3zm0 6v5m0 3v.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <p><strong id="notice-short">This is an educational picture. It cannot diagnose or treat any condition.</strong> <span id="notice-help">In an emergency call 999. For urgent advice that is not an emergency, call NHS 111.</span></p>
+    </aside>
+    <p class="draft" id="draft">Draft text, not yet checked by a clinician.</p>
+    <p class="credit">Anatomy: BodyParts3D, CC BY 4.0</p>
+  </footer>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

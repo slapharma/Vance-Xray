@@ -1,0 +1,506 @@
+// Page start-up, the controls, and the frame loop.
+import { createSettings, SCHEMA, FIT_KEYS } from "./settings.js";
+import { createStage } from "./stage.js";
+import { createBodyFollower } from "./body.js";
+import { createOverlay } from "./overlay.js";
+import { loadPoseTracker, readPose } from "./trackers.js";
+import { demoPose, demoPlacement } from "./demo.js";
+import { validateContent, conditionPicture, organPicture, EMPTY_PICTURE } from "./content.js";
+import { meshesForPart, PART_LABEL_POINT } from "./config.js";
+import { videoInputs, chosenCamera, cameraConstraints, cameraGone, cameraForgotten } from "./cameras.js";
+import { renderList, markSelected, renderOrganCard, renderConditionCard, renderEmptyCard } from "./cards.js";
+
+const el = (id) => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const DEMO = query.has("demo");
+// ?debug shows the tracker points and the fit numbers in Mirror mode. It is for camera tests.
+const DEBUG = query.has("debug");
+const BODY_LOST_MS = 400;      // keep the model for a short time when the tracker misses a frame
+
+const stageEl = el("stage"), video = el("video"), statusEl = el("status");
+let storage = null;
+try { storage = window.localStorage; } catch { /* storage is blocked: settings last for this visit only */ }
+const settings = createSettings(storage);
+
+// What the user selected. Nothing here is saved, and nothing here is about the user's health.
+const app = { mode: null, organId: null, conditionId: null, step: 0, stream: null, tracker: null, needsDraw: true };
+let view = null;               // { content, meta, stage, overlay, follower, ... }, made one time
+
+function setStatus(text, tone = "") {
+  if (statusEl.textContent !== text) statusEl.textContent = text;
+  statusEl.dataset.tone = tone;
+}
+
+// ---------- display settings ----------
+const FORMATS = {
+  percent: (value) => Math.round(value * 100) + "%",
+  cm: (value) => (value > 0 ? "+" : "") + value.toFixed(1) + " cm",
+};
+
+function bindSettings() {
+  const controls = [...document.querySelectorAll("[data-setting]")];
+  for (const control of controls) {
+    const key = control.dataset.setting;
+    if (!Object.hasOwn(SCHEMA, key)) continue;
+    const rule = SCHEMA[key];
+    if (control.type === "range") { control.min = rule.min; control.max = rule.max; control.step = rule.step; }
+    control.addEventListener(control.type === "range" ? "input" : "change", () => {
+      if (control.type === "checkbox") settings.set(key, control.checked);
+      else if (control.type === "radio") { if (control.checked) settings.set(key, control.value); }
+      else if (control.type === "range") settings.set(key, Number(control.value));
+      else settings.set(key, control.value);
+    });
+  }
+  el("fit-reset").addEventListener("click", () => settings.resetKeys(FIT_KEYS));
+  const refresh = (state) => {
+    for (const control of controls) {
+      const value = state[control.dataset.setting];
+      if (control.type === "checkbox") control.checked = value;
+      else if (control.type === "radio") control.checked = control.value === value;
+      else control.value = value;
+    }
+    for (const output of document.querySelectorAll("output[data-for]")) {
+      output.textContent = FORMATS[output.dataset.format](state[output.dataset.for]);
+    }
+    app.needsDraw = true;
+  };
+  settings.onChange(refresh);
+  refresh(settings.state);
+}
+
+// ---------- data ----------
+async function fetchChecked(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path} gave HTTP ${response.status}`);
+  return response;
+}
+
+// The view owns the WebGL context and the page listeners, so the page makes it one time only.
+// The promise is kept, so two starts at the same time use one load. A load that fails can be tried again.
+let viewPromise = null;
+function getView() {
+  if (!viewPromise) viewPromise = loadView().catch((error) => { viewPromise = null; throw error; });
+  return viewPromise;
+}
+
+async function loadView() {
+  const [content, meta, buffer] = await Promise.all([
+    fetchChecked("content/gut.json").then((response) => response.json()),
+    fetchChecked("data/meta.json").then((response) => response.json()),
+    fetchChecked("data/meshes.bin").then((response) => response.arrayBuffer()),
+  ]);
+  const problems = validateContent(content, meta.meshes.map((mesh) => mesh.name));
+  if (problems.length) throw new Error("The content file has problems: " + problems.slice(0, 3).join(" "));
+
+  const stage = createStage({ canvas: el("gl"), meta, buffer });
+  const overlay = createOverlay(el("hud"), content.organs, meta.labels);
+  const follower = createBodyFollower(meta.anchors);
+  // "view" is set here, before the first resize and the first selection, which both use it.
+  view = { content, meta, stage, overlay, follower, lostAt: 0, lastPose: null, lastVideoTime: -1, lastNow: performance.now(), orbitGoal: null };
+
+  const fitToStage = () => {
+    stage.resize(stageEl.clientWidth, stageEl.clientHeight);
+    overlay.resize(stageEl.clientWidth, stageEl.clientHeight);
+    // A resize clears the canvas. In Mirror mode the stored pose is in picture fractions, so it is still correct.
+    if (app.mode === "mirror" && view.lastPose) drawMirror(performance.now(), 0, view.lastPose);
+    else if (app.mode === "explore") drawExplore();
+    app.needsDraw = true;
+  };
+  new ResizeObserver(fitToStage).observe(stageEl);
+  fitToStage();
+
+  // Draft content is marked in the bottom bar (there is no banner). The mark goes away only when reviewStatus no longer starts with DRAFT.
+  el("draft").hidden = !content.reviewStatus.trim().toUpperCase().startsWith("DRAFT");
+  el("stage-caption").textContent = content.notice.caption;
+  el("notice-short").textContent = content.notice.short;
+  el("notice-help").textContent = content.notice.help;
+  el("notice-model").textContent = content.notice.model;
+  renderList(el("organ-list"), content.organs, (id) => select({ organId: id }));
+  renderList(el("condition-list"), content.conditions, (id) => select({ conditionId: id }));
+  el("clear").addEventListener("click", () => select({}));
+  bindPointer();
+  select({});
+  return view;
+}
+
+// ---------- selection ----------
+function currentPicture() {
+  const { content } = view;
+  const condition = content.conditions.find((entry) => entry.id === app.conditionId);
+  if (condition) return conditionPicture(condition, app.step);
+  const organ = content.organs.find((entry) => entry.id === app.organId);
+  return organ ? organPicture(organ) : EMPTY_PICTURE;
+}
+
+// next: { organId } or { conditionId, step } or {} to clear.
+function select(next) {
+  const { content } = view;
+  app.organId = next.organId || null;
+  app.conditionId = next.conditionId || null;
+  app.step = next.step || 0;
+  markSelected(el("organ-list"), app.organId);
+  markSelected(el("condition-list"), app.conditionId);
+  el("clear").hidden = !app.organId && !app.conditionId;
+  // A condition picture can be on the person's own camera picture. The caption on the picture says what it is.
+  el("stage-caption").hidden = !app.conditionId;
+
+  const card = el("card");
+  const organ = content.organs.find((entry) => entry.id === app.organId);
+  const condition = content.conditions.find((entry) => entry.id === app.conditionId);
+  if (condition) {
+    renderConditionCard(card, content, condition, {
+      step: app.step,
+      onStep: (index) => { app.step = index; app.needsDraw = true; },
+      onLinked: (id) => select({ conditionId: id }),
+    });
+  } else if (organ) {
+    renderOrganCard(card, content, organ);
+  } else {
+    renderEmptyCard(card, app.mode);
+  }
+
+  // Explore mode: move the camera toward the selected organ.
+  let goal = { target: [0, 6, 0], distance: 190 };
+  if (organ) {
+    const first = organ.parts[0];
+    const at = view.meta.labels[PART_LABEL_POINT[first] || first];
+    if (at) goal = { target: [at[0] * 0.5, at[1], 0], distance: 120 };
+  } else if (condition) {
+    goal = { target: [0, -8, 0], distance: 130 };
+  }
+  view.orbitGoal = goal;
+  app.needsDraw = true;
+}
+
+function organOfMesh(meshId) {
+  return view.content.organs.find((organ) => organ.parts.some((part) => meshesForPart(part).includes(meshId)));
+}
+
+// ---------- pointer: turn the model (Explore), touch an organ (both modes) ----------
+function bindPointer() {
+  const pointers = new Map();
+  let moved = 0, pinch = 0;
+  const place = (event) => {
+    const box = stageEl.getBoundingClientRect();
+    return { x: event.clientX - box.left - stageEl.clientLeft, y: event.clientY - box.top - stageEl.clientTop };
+  };
+  stageEl.addEventListener("pointerdown", (event) => {
+    if (!app.mode || event.target.closest("button, a")) return;
+    pointers.set(event.pointerId, place(event));
+    if (pointers.size === 1) moved = 0;
+    if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch = Math.hypot(p.x - q.x, p.y - q.y); }
+    stageEl.setPointerCapture(event.pointerId);
+  });
+  stageEl.addEventListener("pointermove", (event) => {
+    const before = pointers.get(event.pointerId);
+    if (!before) return;
+    const now = place(event);
+    pointers.set(event.pointerId, now);
+    moved += Math.abs(now.x - before.x) + Math.abs(now.y - before.y);
+    if (app.mode !== "explore") return;
+    const orbit = view.stage.orbit;
+    view.orbitGoal = null;
+    if (pointers.size === 1) {
+      view.stage.setOrbit({ yaw: orbit.yaw - (now.x - before.x) * 0.008, pitch: orbit.pitch + (now.y - before.y) * 0.006 });
+    } else if (pointers.size === 2) {
+      const [p, q] = [...pointers.values()];
+      const spread = Math.hypot(p.x - q.x, p.y - q.y);
+      if (pinch > 0 && spread > 0) view.stage.setOrbit({ distance: orbit.distance * (pinch / spread) });
+      pinch = spread;
+    }
+    app.needsDraw = true;
+  });
+  const release = (event) => {
+    const at = pointers.get(event.pointerId);
+    if (!at) return;
+    pointers.delete(event.pointerId);
+    if (event.type === "pointerup" && moved < 6 && pointers.size === 0) {
+      const organ = organOfMesh(view.stage.pick(at.x, at.y));
+      if (organ) select({ organId: organ.id });
+    }
+  };
+  stageEl.addEventListener("pointerup", release);
+  stageEl.addEventListener("pointercancel", release);
+  stageEl.addEventListener("wheel", (event) => {
+    if (app.mode !== "explore") return;
+    event.preventDefault();
+    view.orbitGoal = null;
+    view.stage.setOrbit({ distance: view.stage.orbit.distance * Math.exp(event.deltaY * 0.0012) });
+    app.needsDraw = true;
+  }, { passive: false });
+}
+
+// ---------- drawing ----------
+function drawMirror(now, elapsedMs, pose) {
+  const { stage, overlay, follower } = view;
+  const { width, height } = stage.size;
+  view.lastPose = pose;
+  const found = pose ? follower.follow(pose.landmarks, pose.world, elapsedMs, width, height) : false;
+  if (found) view.lostAt = 0;
+  else if (follower.state.found) {
+    if (!view.lostAt) view.lostAt = now;
+    if (now - view.lostAt > BODY_LOST_MS) follower.lose();
+  }
+  const picture = currentPicture();
+  stage.setBody(follower.state.found ? follower.state : null, settings.state);
+  stage.applyPicture(picture, settings.state);
+  stage.render();
+  overlay.draw({ stage, focus: picture.focus, showLabels: settings.state.labels, posePoints: (DEMO || DEBUG) && pose ? pose.landmarks : null });
+}
+
+function drawExplore() {
+  const { stage, overlay } = view;
+  if (view.orbitGoal) {
+    // Move the camera toward its goal. Stop when it is near.
+    const orbit = stage.orbit, goal = view.orbitGoal, k = 0.14;
+    const target = [0, 1, 2].map((axis) => orbit.target.getComponent(axis) + (goal.target[axis] - orbit.target.getComponent(axis)) * k);
+    const distance = orbit.distance + (goal.distance - orbit.distance) * k;
+    stage.setOrbit({ target, distance });
+    const near = [0, 1, 2].every((axis) => Math.abs(target[axis] - goal.target[axis]) < 0.05);
+    if (near && Math.abs(distance - goal.distance) < 0.3) view.orbitGoal = null;
+    else app.needsDraw = true;
+  }
+  const picture = currentPicture();
+  stage.applyPicture(picture, settings.state);
+  stage.render();
+  overlay.draw({ stage, focus: picture.focus, showLabels: settings.state.labels, posePoints: null });
+}
+
+function frame() {
+  requestAnimationFrame(frame);
+  if (!view || !app.mode) return;
+  try {
+    if (app.mode === "explore") {
+      if (!app.needsDraw) return;
+      app.needsDraw = false;
+      drawExplore();
+      return;
+    }
+    const now = performance.now(), elapsed = now - view.lastNow;
+    if (DEMO) {
+      view.lastNow = now;
+      drawMirror(now, elapsed, demoPose(now / 1000, view.meta.anchors, view.stage.size.width, view.stage.size.height));
+      return;
+    }
+    if (!app.tracker || video.readyState < 2 || video.currentTime === view.lastVideoTime) return;   // no new camera picture
+    view.lastVideoTime = video.currentTime;
+    view.lastNow = now;
+    drawMirror(now, elapsed, readPose(app.tracker.detectForVideo(video, now)));
+    const state = view.follower.state;
+    let numbers = "";
+    if (DEBUG && state.found) {
+      const pieces = Object.values(state.arms).filter(Boolean).length;
+      numbers = ` [width ${state.sx.toFixed(2)} px/cm, height ${state.sy.toFixed(2)} px/cm, proportion ${state.ratio.toFixed(2)}, `
+        + `turn ${Math.round(state.yaw * 57.3)} deg, limb pieces tracked ${pieces} of 8]`;
+    }
+    if (!state.found) setStatus("No person found. Stand back so that the camera can see your shoulders and your hips.", "bad");
+    else if (!state.usedHips) setStatus("Tracking your shoulders. Stand back to show your hips for a better fit." + numbers, "ok");
+    else setStatus("Tracking your body." + numbers, "ok");
+  } catch (error) {
+    setStatus("The picture stopped with an error: " + (error && error.message ? error.message : error), "bad");
+  }
+}
+
+// ---------- modes ----------
+function stopCamera() {
+  if (app.stream) for (const track of app.stream.getTracks()) track.stop();
+  app.stream = null;
+  video.srcObject = null;
+}
+
+function showMode(mode) {
+  app.mode = mode;
+  stageEl.dataset.mode = mode;
+  el("welcome").hidden = true;
+  for (const button of document.querySelectorAll(".modes [data-mode]")) {
+    const on = button.dataset.mode === mode;
+    button.classList.toggle("on", on);
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+    button.disabled = false;
+  }
+  el("fit-box").hidden = mode !== "mirror";
+  el("real-row").hidden = mode !== "mirror";
+  view.stage.setMode(mode);
+  if (!app.organId && !app.conditionId) renderEmptyCard(el("card"), mode);
+  app.needsDraw = true;
+}
+
+const MIRROR_BUTTONS = '.modes [data-mode="mirror"], #start-mirror';
+// Each start takes a new number. A start that sees a newer number stops: the user selected something else.
+// So the 3D model is always available, also while the camera permission prompt is open.
+let startToken = 0;
+
+async function enterExplore(reason) {
+  try {
+    await getView();
+    stopCamera();
+    view.lastPose = null;      // an old pose must not be drawn when the mirror starts again
+    view.follower.lose();
+    stageEl.style.setProperty("--aspect", "1");
+    showMode("explore");
+    setStatus(reason || "No camera view. Drag to turn the model. No camera is in use.", reason ? "bad" : "ok");
+  } catch (error) {
+    setStatus("Could not load the model: " + (error && error.message ? error.message : error), "bad");
+  }
+}
+
+async function startExplore(reason) {
+  startToken++;                // stops a mirror start that is in progress
+  await enterExplore(reason);
+}
+
+// The camera was unplugged or its permission was removed while the mirror was in use.
+// (A camera that stops during a start is found by the check at the end of startMirror.)
+function onCameraEnded() {
+  if (app.mode === "mirror") startExplore("The camera stopped. This is the view with no camera.");
+}
+
+// ---------- camera choice ----------
+// The list of cameras. The box shows only when the computer has more than one camera.
+async function refreshCameras() {
+  const select = el("camera"), box = el("camera-box");
+  if (DEMO || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) { box.hidden = true; return; }
+  let list = [];
+  try { list = videoInputs(await navigator.mediaDevices.enumerateDevices()); } catch { /* no list: the default camera stays */ }
+  select.replaceChildren(...list.map((camera) => new Option(camera.label, camera.id)));
+  const track = app.stream && app.stream.getVideoTracks()[0];
+  const active = track && track.getSettings ? track.getSettings().deviceId : "";
+  select.value = chosenCamera(active, list) || chosenCamera(settings.state.camera, list) || (list[0] ? list[0].id : "");
+  box.hidden = list.length < 2;
+}
+
+// The saved camera can be gone (unplugged). Then the default camera is used and the choice is forgotten.
+async function openCamera() {
+  const wanted = settings.state.camera;
+  try {
+    return await navigator.mediaDevices.getUserMedia(cameraConstraints(wanted));
+  } catch (error) {
+    if (!wanted || !cameraGone(error)) throw error;
+    // A camera that does not exist any more is forgotten. A busy camera stays saved: it can be free later.
+    if (cameraForgotten(error)) settings.set("camera", "");
+    return navigator.mediaDevices.getUserMedia(cameraConstraints(""));
+  }
+}
+
+// The camera picture can change shape, for example when a phone is turned.
+video.addEventListener("resize", () => {
+  if (app.mode === "mirror" && video.videoWidth && video.videoHeight) stageEl.style.setProperty("--aspect", (video.videoWidth / video.videoHeight).toFixed(4));
+});
+
+async function startMirror() {
+  const token = ++startToken;
+  const replaced = () => token !== startToken;
+  for (const button of document.querySelectorAll(MIRROR_BUTTONS)) button.disabled = true;
+  let step = "model";
+  try {
+    setStatus("Loading the model…");
+    await getView();
+    if (replaced()) return;
+    if (DEMO) {
+      stageEl.style.setProperty("--aspect", "1.3333");
+      showMode("mirror");
+      setStatus("Demo scene. No camera is in use.", "ok");
+      return;
+    }
+    step = "camera";
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("this browser does not give a camera to this page");
+    setStatus("Waiting for camera permission…");
+    // A change of camera: some cameras cannot be opened twice, so the old one is closed first.
+    if (app.stream) stopCamera();
+    const stream = await openCamera();
+    if (replaced()) { for (const track of stream.getTracks()) track.stop(); return; }
+    stopCamera();
+    app.stream = stream;
+    for (const track of stream.getTracks()) track.addEventListener("ended", onCameraEnded);
+    video.srcObject = stream;
+    await video.play();
+    if (replaced()) return;
+    refreshCameras();          // after the permission, the browser gives the names of the cameras
+    step = "body tracker";
+    setStatus("Loading the body tracker. The first time takes some seconds…");
+    if (!app.tracker) app.tracker = await loadPoseTracker();
+    if (replaced()) return;
+    if (!stream.getTracks().some((track) => track.readyState === "live")) throw new Error("the camera stopped");
+    if (video.videoWidth && video.videoHeight) stageEl.style.setProperty("--aspect", (video.videoWidth / video.videoHeight).toFixed(4));
+    showMode("mirror");
+    setStatus("Stand back so that the camera can see your shoulders and your hips.");
+  } catch (error) {
+    if (replaced()) return;    // the user selected the 3D model during this start
+    stopCamera();
+    const blocked = error && (error.name === "NotAllowedError" || error.name === "SecurityError");
+    const why = blocked ? "The camera is blocked, so this is the view with no camera. Drag to turn the model."
+      : `Could not start the ${step} (${error && error.message ? error.message : error}). This is the view with no camera.`;
+    if (step === "model") setStatus("Could not load the model: " + (error && error.message ? error.message : error), "bad");
+    else await enterExplore(why);
+  } finally {
+    // A start that was replaced leaves the buttons to the newer start. Otherwise a click could open a third camera request.
+    if (!replaced()) for (const button of document.querySelectorAll(MIRROR_BUTTONS)) button.disabled = false;
+    refreshCameras();          // the drop-down shows the camera that is really open
+  }
+}
+
+// ---------- tabs ----------
+function bindTabs() {
+  const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
+  const show = (selected, focus) => {
+    for (const tab of tabs) {
+      const on = tab === selected;
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      tab.tabIndex = on ? 0 : -1;
+      el(tab.getAttribute("aria-controls")).hidden = !on;
+    }
+    if (focus) selected.focus();
+  };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => show(tab, false));
+    tab.addEventListener("keydown", (event) => {
+      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      if (step) { event.preventDefault(); show(tabs[(index + step + tabs.length) % tabs.length], true); }
+    });
+  });
+}
+
+// ---------- start ----------
+bindTabs();
+bindSettings();
+el("start-mirror").addEventListener("click", startMirror);
+el("start-explore").addEventListener("click", () => startExplore());
+el("camera").addEventListener("change", (event) => {
+  settings.set("camera", event.target.value);
+  startMirror();               // opens the chosen camera
+});
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener("devicechange", refreshCameras);
+for (const button of document.querySelectorAll(".modes [data-mode]")) {
+  button.addEventListener("click", () => {
+    if (button.dataset.mode === app.mode) return;
+    if (button.dataset.mode === "mirror") startMirror(); else startExplore();
+  });
+}
+requestAnimationFrame(frame);
+
+if (DEMO) {
+  // Test hook for the demo: draws one frame at a fixed time and measures the 3D picture.
+  startMirror().then(() => {
+    if (!view) return;         // the load failed; the status line says why
+    window.__gut = {
+      settings, app, select, startExplore,
+      follower: view.follower.state,
+      expected: (seconds) => demoPlacement(seconds, view.stage.size.width, view.stage.size.height),
+      pose: (seconds) => demoPose(seconds, view.meta.anchors, view.stage.size.width, view.stage.size.height),
+      anchors: view.meta.anchors,
+      size: view.stage.size,   // the size that the picture was drawn for (a frozen tab does not follow a resize)
+      still(seconds = 1.2) {
+        if (app.mode === "mirror") {
+          const pose = demoPose(seconds, view.meta.anchors, view.stage.size.width, view.stage.size.height);
+          drawMirror(performance.now(), 1e6, pose); drawMirror(performance.now(), 1e6, pose);
+        } else {
+          view.orbitGoal = null; drawExplore();
+        }
+        return view.stage.coverage();
+      },
+      orbit: (next) => { view.orbitGoal = null; view.stage.setOrbit(next); },
+      pick: (x, y) => view.stage.pick(x, y),
+      locate: (pointName) => view.stage.locate(view.meta.labels[pointName]),
+    };
+  });
+}
