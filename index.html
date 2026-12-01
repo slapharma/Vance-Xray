@@ -33,12 +33,25 @@
   </header>
 
   <main class="layout">
+    <!-- The wrapper has no box of its own (display: contents) until full screen. In full screen it fills the screen and keeps
+         the picture at the camera's shape in the middle, so the model stays on the body. -->
+    <div class="stage-wrap" id="stage-wrap">
     <section class="stage" id="stage" aria-label="X-ray view of the digestive system">
       <video id="video" playsinline muted></video>
       <canvas id="gl" aria-hidden="true"></canvas>
       <canvas id="hud" aria-hidden="true"></canvas>
-      <!-- The status is a small pill on the picture. The dot shows ok (green) or a problem (red). -->
-      <p id="status" class="status" role="status" aria-live="polite">Select a view to start.</p>
+      <!-- The status is a small pill on the picture. The dot shows ok (green) or a problem (red). The X closes the pill; the
+           text is still read aloud, and a problem (red) opens it again. -->
+      <div class="status-box" id="status-box">
+        <p id="status" class="status" role="status" aria-live="polite">Select a view to start.</p>
+        <button type="button" class="status-close" id="status-close" aria-label="Close the status message">
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <button type="button" class="stage-full" id="stage-full" aria-label="Show the picture in full screen" aria-pressed="false">
+        <svg class="icon-enter" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        <svg class="icon-leave" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+      </button>
       <p class="stage-caption" id="stage-caption" hidden></p>
       <div class="welcome" id="welcome">
         <h2>See where your digestive system is</h2>
@@ -65,6 +78,7 @@
         <div class="boot-bar"><span></span></div>
       </div>
     </section>
+    </div>
 
     <div class="side">
       <!-- Tells a screen reader what is selected (the card can be closed, and its text is then not read). -->

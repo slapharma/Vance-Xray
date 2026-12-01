@@ -97,18 +97,54 @@ button { cursor: pointer; }
 .stage[data-mode="mirror"] #gl { transform: scaleX(-1); }
 
 /* The status: a small pill on the picture, with a dot (green: ok, red: a problem). */
-.status {
-  position: absolute; top: 10px; left: 10px; z-index: 3; max-width: calc(100% - 20px); margin: 0;
-  display: flex; align-items: flex-start; gap: 8px; padding: 6px 12px; border-radius: 999px;
+/* The box leaves room on the right for the full screen button. */
+.status-box {
+  position: absolute; top: 10px; left: 10px; z-index: 3; max-width: calc(100% - 72px);
+  display: flex; align-items: flex-start; gap: 2px; padding: 2px 2px 2px 12px; border-radius: 18px;
   background: rgba(5, 9, 13, 0.8); border: 1px solid rgba(120, 191, 191, 0.4); color: #e8fbfb;
-  font-size: 13px; font-weight: 500; line-height: 1.35; pointer-events: none;
+}
+.status {
+  margin: 0; padding: 4px 0; display: flex; align-items: flex-start; gap: 8px;
+  font-size: 13px; font-weight: 500; line-height: 1.35;
 }
 .status::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: #9cc4c4; }
 .status[data-tone="ok"]::before { background: var(--ok); }
 .status[data-tone="bad"]::before { background: var(--bad); }
+.status-close {
+  flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: transparent; color: #c5e3e3; cursor: pointer;
+}
+.status-close:hover { background: rgba(120, 191, 191, 0.2); }
+.status-close svg, .stage-full svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Closed: the pill is out of view, but its text stays in the page, so a screen reader still hears each new status. */
+.status-box.closed { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
 /* The welcome and the boot-up screens say it all: no status pill over them. */
 /* An error (red) always shows, also over the welcome screen, so a failed start says why. */
-.stage:has(.welcome:not([hidden])) .status:not([data-tone="bad"]), .stage:has(.boot:not([hidden])) .status:not([data-tone="bad"]) { display: none; }
+.stage:has(.welcome:not([hidden])) .status-box:not(:has(.status[data-tone="bad"])), .stage:has(.boot:not([hidden])) .status-box:not(:has(.status[data-tone="bad"])) { display: none; }
+
+/* Full screen: a button at the top right of the picture. */
+.stage-full {
+  position: absolute; top: 10px; right: 10px; z-index: 3; width: 40px; height: 40px; display: grid; place-items: center;
+  border: 1px solid rgba(120, 191, 191, 0.4); border-radius: var(--button-radius); background: rgba(5, 9, 13, 0.8);
+  color: #e8fbfb; cursor: pointer;
+}
+.stage-full:hover { background: rgba(18, 48, 58, 0.95); }
+.stage-full .icon-leave, .stage-full[aria-pressed="true"] .icon-enter { display: none; }
+.stage-full[aria-pressed="true"] .icon-leave { display: block; }
+.stage:has(.welcome:not([hidden])) .stage-full, .stage:has(.boot:not([hidden])) .stage-full { display: none; }
+/* Not full screen: the wrapper has no box, so the picture is still the item of the layout grid. */
+.stage-wrap { display: contents; }
+.stage-wrap.full {
+  position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: #000;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+html.stage-is-full, html.stage-is-full body { overflow: hidden; }
+/* The biggest box with the camera's shape that fits on the screen. */
+/* The height term takes away the safe areas (the wrapper's padding), or max-height would cut the box and change its shape. */
+.stage-wrap.full .stage {
+  width: min(100%, calc((100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * var(--aspect)));
+  max-height: 100%; border-radius: 0;
+}
 
 /* "Example diagram. This is not your body." It fades out after 3 s and shows again for a new condition or step. */
 .stage-caption {
@@ -119,10 +155,14 @@ button { cursor: pointer; }
 }
 .stage-caption.faded { opacity: 0; }
 
+/* The text scrolls when the picture is too short for it (a phone). The auto margins centre it when it fits; with
+   justify-content: center the top would be cut off and could not be scrolled to. */
 .welcome {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 12px; padding: 24px; text-align: center; color: #e8fbfb;
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  gap: 12px; padding: 24px; text-align: center; color: #e8fbfb; overflow-y: auto; overscroll-behavior: contain;
 }
+.welcome > :first-child { margin-top: auto; }
+.welcome > :last-child { margin-bottom: auto; }
 .welcome h2 { margin: 0; color: var(--white); font-size: clamp(22px, 3.2vw, 32px); font-weight: 700; }
 .welcome p { margin: 0; max-width: 50ch; color: #c5e3e3; }
 .welcome .small { font-size: 13px; color: #9cc4c4; }
@@ -264,7 +304,15 @@ button { cursor: pointer; }
 .state-title { display: block; font-family: var(--heading); font-size: 14px; font-weight: 600; color: var(--navy); }
 .state input[type="range"] { width: 100%; height: 32px; }
 .state-scale { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); }
-.state-now { margin: 8px 0 6px; font-size: 14.5px; }
+/* The step text is closed by default: the summary shows the step name, "More" opens the text. */
+.state-now { margin: 6px 0; font-size: 14.5px; }
+.state-now > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px;
+  font-size: 14.5px; cursor: pointer; list-style: none;
+}
+.state-now > summary::-webkit-details-marker { display: none; }
+.state-now-more { flex: none; font-size: 13px; font-weight: 600; color: var(--teal-ink); }
+.state-now p { margin: 4px 0 0; }
 .symptoms, .urgent { margin: 0 0 8px; padding-left: 20px; }
 .symptoms li, .urgent li { margin-bottom: 4px; }
 .urgent li { color: #5c1a15; }
@@ -382,7 +430,11 @@ input[type="range"] { accent-color: var(--teal); cursor: pointer; }
   .pick-number { width: 26px; height: 26px; font-size: 13px; }
   .pick-tag { display: inline; }
   .switches { grid-template-columns: 1fr; }
-  .state-now, .state-title { font-size: 16px; }
+  .state-now > summary, .state-title { font-size: 16px; }
+  .welcome { gap: 10px; padding: 16px; }
+  .welcome h2 { font-size: 20px; }
+  .welcome p { font-size: 15px; }
+  .welcome .primary, .welcome .secondary { min-height: 44px; padding: 10px 20px; }
   .state input[type="range"] { height: 44px; }   /* the range slider under the conditions: a touch-sized track */
   .switch, .row { font-size: 16px; }
   .notice { flex-basis: 100%; }
@@ -417,6 +469,9 @@ input[type="range"] { accent-color: var(--teal); cursor: pointer; }
   .cond { height: 44px; }
   .text-button, .selected .text-button, .safety-open { min-height: 44px; min-width: 44px; }
   .notice-close { height: 44px; }
+  .stage-full { width: 44px; height: 44px; }
+  .status-close { width: 36px; height: 36px; }
+  .state-now > summary { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

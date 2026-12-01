@@ -1,6 +1,6 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { renderList, renderChips, markSelected, markRelated } from "../src/cards.js";
+import { renderList, renderChips, markSelected, markRelated, renderRange } from "../src/cards.js";
 
 // A small fake of the browser DOM, for the functions in cards.js that build or mark buttons.
 // The project has no DOM library and must not get one, so this is all the DOM these tests use:
@@ -17,6 +17,8 @@ class FakeElement {
     this.classes = new Set();
     this.dataset = {};
     this.listeners = new Map();
+    // A details element is open or closed. Setting open does not fire "toggle" by itself, as in a browser.
+    if (tag === "details") this.open = false;
     this.textContent = "";
     this.classList = {
       toggle: (name, force) => {
@@ -84,6 +86,16 @@ class FakeElement {
   click() {
     const handler = this.listeners.get("click");
     if (handler) handler();
+  }
+
+  // Runs the listener for an event type, as the browser does when the event happens (for example "input" or "toggle").
+  dispatch(type) {
+    const handler = this.listeners.get(type);
+    if (handler) handler();
+  }
+
+  get lastChild() {
+    return this.children.length ? this.children[this.children.length - 1] : null;
   }
 
   descendants() {
@@ -369,6 +381,141 @@ describe("cards.js DOM functions with a fake document", () => {
       const ids = ["ileum"];
       markRelated(list, ids);
       assert.deepStrictEqual(ids, ["ileum"]);
+    });
+  });
+
+  describe("renderRange", () => {
+    // The box children are, in order: the label, the slider, the scale, the details (state-now), and a note.
+    // The details children are, in order: the summary (strong = step label, span = More/Less) and the step text paragraph.
+    const STEPS = [
+      { label: "Healthy", text: "The gut lining is intact." },
+      { label: "Mild", text: "Some inflammation in the lining." },
+      { label: "Severe", text: "Deep ulcers across the lining." },
+    ];
+    const CONTENT = { notice: { diagram: "Diagram note." } };
+
+    function buildRange(steps, onStep = noop) {
+      const box = document.createElement("div");
+      renderRange(box, CONTENT, { steps }, { step: 0, onStep });
+      return box;
+    }
+
+    it("shows the step box closed by default", () => {
+      const box = buildRange(STEPS);
+      assert.equal(box.querySelector(".state-now").open, false);
+    });
+
+    it("shows the box when the condition has steps", () => {
+      const box = buildRange(STEPS);
+      assert.equal(box.hidden, false);
+    });
+
+    it("shows the first step label in the summary at the start", () => {
+      const box = buildRange(STEPS);
+      assert.equal(box.querySelector(".state-now").children[0].children[0].textContent, "Healthy");
+    });
+
+    it("shows More in the summary while the step box is closed", () => {
+      const box = buildRange(STEPS);
+      assert.equal(box.querySelector(".state-now").children[0].children[1].textContent, "More");
+    });
+
+    it("shows the first step text below the summary at the start", () => {
+      const box = buildRange(STEPS);
+      assert.equal(box.querySelector(".state-now").children[1].textContent, "The gut lining is intact.");
+    });
+
+    it("sets aria-valuetext on the slider to the first step label at the start", () => {
+      const box = buildRange(STEPS);
+      assert.equal(box.children[1].getAttribute("aria-valuetext"), "Healthy");
+    });
+
+    it("shows the label of the step the slider moves to", () => {
+      const box = buildRange(STEPS);
+      const slider = box.children[1];
+      slider.value = "2";
+      slider.dispatch("input");
+      assert.equal(box.querySelector(".state-now").children[0].children[0].textContent, "Severe");
+    });
+
+    it("shows the text of the step the slider moves to", () => {
+      const box = buildRange(STEPS);
+      const slider = box.children[1];
+      slider.value = "2";
+      slider.dispatch("input");
+      assert.equal(box.querySelector(".state-now").children[1].textContent, "Deep ulcers across the lining.");
+    });
+
+    it("sets aria-valuetext on the slider to the label of the step it moves to", () => {
+      const box = buildRange(STEPS);
+      const slider = box.children[1];
+      slider.value = "1";
+      slider.dispatch("input");
+      assert.equal(slider.getAttribute("aria-valuetext"), "Mild");
+    });
+
+    it("calls onStep with the index of the step the slider moves to", () => {
+      const picked = [];
+      const box = buildRange(STEPS, (at) => picked.push(at));
+      const slider = box.children[1];
+      slider.value = "2";
+      slider.dispatch("input");
+      assert.deepStrictEqual(picked, [2]);
+    });
+
+    it("keeps the same details node when the slider moves", () => {
+      const box = buildRange(STEPS);
+      const before = box.querySelector(".state-now");
+      const slider = box.children[1];
+      slider.value = "1";
+      slider.dispatch("input");
+      assert.equal(box.querySelector(".state-now"), before);
+    });
+
+    it("keeps the details open when the slider moves", () => {
+      const box = buildRange(STEPS);
+      const now = box.querySelector(".state-now");
+      now.open = true;
+      now.dispatch("toggle");
+      const slider = box.children[1];
+      slider.value = "1";
+      slider.dispatch("input");
+      assert.equal(now.open, true);
+    });
+
+    it("shows Less in the summary when the details is opened", () => {
+      const box = buildRange(STEPS);
+      const now = box.querySelector(".state-now");
+      now.open = true;
+      now.dispatch("toggle");
+      assert.equal(now.children[0].children[1].textContent, "Less");
+    });
+
+    it("shows More in the summary when the details is closed again", () => {
+      const box = buildRange(STEPS);
+      const now = box.querySelector(".state-now");
+      now.open = true;
+      now.dispatch("toggle");
+      now.open = false;
+      now.dispatch("toggle");
+      assert.equal(now.children[0].children[1].textContent, "More");
+    });
+
+    it("hides the box for a condition with an empty list of steps", () => {
+      const box = buildRange([]);
+      assert.equal(box.hidden, true);
+    });
+
+    it("hides the box for a condition that has no steps property", () => {
+      const box = document.createElement("div");
+      renderRange(box, CONTENT, {}, { step: 0, onStep: noop });
+      assert.equal(box.hidden, true);
+    });
+
+    it("removes the old step box when a condition with no steps is shown after one with steps", () => {
+      const box = buildRange(STEPS);
+      renderRange(box, CONTENT, { steps: [] }, { step: 0, onStep: noop });
+      assert.equal(box.children.length, 0);
     });
   });
 });

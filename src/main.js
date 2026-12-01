@@ -31,6 +31,8 @@ let view = null;               // { content, meta, stage, overlay, follower, ...
 function setStatus(text, tone = "") {
   if (statusEl.textContent !== text) statusEl.textContent = text;
   statusEl.dataset.tone = tone;
+  // A problem always shows, also when the user closed the pill.
+  if (tone === "bad") showStatusPill(true);
   // While the boot-up screen is shown, it shows the same step text (the status line is the one that is read aloud).
   const bootStep = el("boot-step");
   if (!el("boot").hidden && bootStep.textContent !== text) bootStep.textContent = text;
@@ -486,6 +488,8 @@ function stopCamera() {
 }
 
 function showMode(mode) {
+  // A new view has new instructions in the status pill: it opens again if the user closed it in the other view.
+  if (app.mode !== mode) showStatusPill(true);
   app.mode = mode;
   stageEl.dataset.mode = mode;
   el("welcome").hidden = true;
@@ -685,7 +689,51 @@ function bindTabs() {
 
 // ---------- start ----------
 bindTabs();
+// The X on the status pill. The pill goes out of view; its text stays in the page for a screen reader. The X itself
+// leaves the Tab order while the pill is closed, so the keyboard cannot land on a control that cannot be seen.
+function showStatusPill(on) {
+  el("status-box").classList.toggle("closed", !on);
+  el("status-close").tabIndex = on ? 0 : -1;
+}
+el("status-close").addEventListener("click", () => showStatusPill(false));
+
+// Full screen. The class "full" makes the picture fill the screen on every device. Where the browser can, the page also
+// goes into real full screen, which hides the browser bar (an iPhone cannot do this for a page; it gets the class only).
+function bindFullScreen() {
+  const wrap = el("stage-wrap"), button = el("stage-full");
+  const request = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
+  const fullElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  const exitNative = () => (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  const set = (on) => {
+    wrap.classList.toggle("full", on);
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+    button.setAttribute("aria-label", on ? "Leave full screen" : "Show the picture in full screen");
+    document.documentElement.classList.toggle("stage-is-full", on);
+  };
+  button.addEventListener("click", () => {
+    const on = !wrap.classList.contains("full");
+    set(on);
+    if (on && request) {
+      // The class already shows the full picture, so a refusal (for example in a frame) changes nothing for the user.
+      try { Promise.resolve(request.call(wrap, { navigationUI: "hide" })).catch(() => {}); } catch { /* not allowed here */ }
+    } else if (!on && fullElement()) {
+      try { Promise.resolve(exitNative()).catch(() => {}); } catch { /* already out */ }
+    }
+  });
+  // The user left real full screen with Esc or the back gesture: take the class away too.
+  // A request that was still open when the user clicked again ends in real full screen with no class: leave it.
+  const sync = () => {
+    if (!fullElement() && wrap.classList.contains("full")) set(false);
+    else if (fullElement() === wrap && !wrap.classList.contains("full")) { try { Promise.resolve(exitNative()).catch(() => {}); } catch { /* already out */ } }
+  };
+  document.addEventListener("fullscreenchange", sync);
+  document.addEventListener("webkitfullscreenchange", sync);
+  // With the class only (no real full screen), Esc leaves too.
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && wrap.classList.contains("full") && !fullElement()) set(false); });
+}
+
 bindNotice();
+bindFullScreen();
 bindSettings();
 el("start-mirror").addEventListener("click", startMirror);
 el("start-explore").addEventListener("click", () => startExplore());

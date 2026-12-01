@@ -112,10 +112,20 @@ export function renderRange(boxEl, content, condition, options) {
   label.htmlFor = slider.id;
   const scale = make("div", "state-scale");
   scale.append(make("span", "", steps[0].label), make("span", "", steps[steps.length - 1].label));
-  const now = make("p", "state-now");
+  // The step name is always in view. Its text is closed by default ("More" opens it), so the box stays small. It stays
+  // open or closed while the slider moves: only the texts change.
+  const now = make("details", "state-now");
+  const name = make("strong");
+  const summary = make("summary");
+  summary.append(name, make("span", "state-now-more", "More"));
+  const text = make("p");
+  now.append(summary, text);
+  const more = summary.lastChild;
+  now.addEventListener("toggle", () => { more.textContent = now.open ? "Less" : "More"; });
   // The slider updates its own text. The box is not built again during a drag, or the drag would stop.
   const show = (at) => {
-    now.replaceChildren(make("strong", "", steps[at].label + ". "), document.createTextNode(steps[at].text));
+    name.textContent = steps[at].label;
+    text.textContent = steps[at].text;
     slider.setAttribute("aria-valuetext", steps[at].label);
   };
   show(index);
