@@ -382,6 +382,8 @@ input[type="range"] { accent-color: var(--teal); cursor: pointer; }
   .pick-number { width: 26px; height: 26px; font-size: 13px; }
   .pick-tag { display: inline; }
   .switches { grid-template-columns: 1fr; }
+  .state-now, .state-title { font-size: 16px; }
+  .state input[type="range"] { height: 44px; }   /* the range slider under the conditions: a touch-sized track */
   .switch, .row { font-size: 16px; }
   .notice { flex-basis: 100%; }
   /* A phone: the short line and the two numbers. The full text is in the About tab. */

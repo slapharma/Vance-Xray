@@ -99,32 +99,37 @@ export function renderOrganCard(cardEl, content, organ) {
   );
 }
 
-// options: { step, onStep(index), onLinked(id) }
+// The range slider of a condition ("Example of the range, from healthy to severe"). It fills boxEl, which is under the
+// condition chips, and hides it for a condition with no steps or no condition. options: { step, onStep(index) }
+export function renderRange(boxEl, content, condition, options) {
+  const steps = (condition && condition.steps) || [];
+  if (!steps.length) { boxEl.replaceChildren(); boxEl.hidden = true; return; }
+  const index = Math.min(steps.length - 1, Math.max(0, options.step));
+  const label = make("label", "state-title", "Example of the range, from healthy to severe");
+  const slider = make("input");
+  slider.type = "range"; slider.min = "0"; slider.max = String(steps.length - 1); slider.step = "1"; slider.value = String(index);
+  slider.id = "state-slider";
+  label.htmlFor = slider.id;
+  const scale = make("div", "state-scale");
+  scale.append(make("span", "", steps[0].label), make("span", "", steps[steps.length - 1].label));
+  const now = make("p", "state-now");
+  // The slider updates its own text. The box is not built again during a drag, or the drag would stop.
+  const show = (at) => {
+    now.replaceChildren(make("strong", "", steps[at].label + ". "), document.createTextNode(steps[at].text));
+    slider.setAttribute("aria-valuetext", steps[at].label);
+  };
+  show(index);
+  slider.addEventListener("input", () => { const at = Number(slider.value); show(at); options.onStep(at); });
+  boxEl.replaceChildren(label, slider, scale, now, make("p", "small", content.notice.diagram));
+  boxEl.hidden = false;
+}
+
+// options: { onLinked(id) }
 export function renderConditionCard(cardEl, content, condition, options) {
   const nodes = [make("p", "eyebrow", "Condition"), make("h3", "", condition.name), make("p", "", condition.where), make("p", "", condition.change)];
 
-  const steps = condition.steps || [];
-  if (steps.length) {
-    const index = Math.min(steps.length - 1, Math.max(0, options.step));
-    const box = make("div", "state");
-    const label = make("label", "state-title", "Example of the range, from healthy to severe");
-    const slider = make("input");
-    slider.type = "range"; slider.min = "0"; slider.max = String(steps.length - 1); slider.step = "1"; slider.value = String(index);
-    slider.id = "state-slider";
-    label.htmlFor = slider.id;
-    const scale = make("div", "state-scale");
-    scale.append(make("span", "", steps[0].label), make("span", "", steps[steps.length - 1].label));
-    const now = make("p", "state-now");
-    // The slider updates its own text. The card is not built again during a drag, or the drag would stop.
-    const show = (at) => {
-      now.replaceChildren(make("strong", "", steps[at].label + ". "), document.createTextNode(steps[at].text));
-      slider.setAttribute("aria-valuetext", steps[at].label);
-    };
-    show(index);
-    slider.addEventListener("input", () => { const at = Number(slider.value); show(at); options.onStep(at); });
-    box.append(label, slider, scale, now, make("p", "small", content.notice.diagram));
-    nodes.push(box);
-  } else if (condition.pattern === "hidden") {
+  // The range slider is not in the card: it is under the condition chips (see renderRange).
+  if (!(condition.steps || []).length && condition.pattern === "hidden") {
     nodes.push(make("p", "callout", content.notice.hidden));
   }
 

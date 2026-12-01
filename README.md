@@ -369,7 +369,9 @@ Drag the model to turn it. Use the mouse wheel to zoom. On a touch screen, pinch
 
 The Selected bar is at the top of the tab. It stays at the top while the list scrolls. It shows one chip for the condition and one chip for the organ. The condition chip shows the short name of the condition. The organ chip shows the organ name. Select a chip to remove that selection only. The **Clear** button removes both selections. It shows only when something is selected. With nothing selected, the bar reads "A condition, an organ, or one of each".
 
-The Explore tab holds two lists. The first list has the seven conditions of the Health Hub. The second list, headed "Journey of your food", has the 13 organs. The organs are in order, from the mouth to the anus:
+The Explore tab holds two lists. The first list has the seven conditions of the Health Hub. Under the conditions, the range slider of the selected condition shows (see below). The second list, headed "Affected organs", has the 13 organs. **The range slider.** A condition with steps ("Example of the range, from healthy to severe") shows its slider directly under the condition chips, not in the card. The slider moves the picture from healthy to severe, shows the text of the step, and shows the diagram notice under it. A condition with no steps (for example IBD) has no slider, and the slider box is hidden. With no condition selected, the box is hidden too. Each step change shows the stage caption again for 3 seconds. The organ list keeps all 13 organs; the organs of the selected condition are marked.
+
+The organs are in order, from the mouth to the anus:
 
 1. Mouth and salivary glands
 2. Oesophagus (food pipe)
@@ -414,7 +416,7 @@ The condition chips show short names: Crohn's, UC, IBD, Diverticular, Microscopi
 - A condition: "Condition", with the condition name.
 - Both: "Condition and organ", with a line like "Crohn's disease: Small bowel: ileum".
 
-Select **More** to open the card. When the selected condition has a slider, the button reads **Slider** instead. When the card is open, the button reads **Close**. Open, the card shows the condition first, then the organ. The organ card shows the organ text and its sources. The summary line scrolls with the panel. The Selected bar does not. A hidden line tells a screen reader what is selected, because the text in a closed card is not read. An organ that is part of the condition also has the text "Part of the selected condition" for a screen reader and as a tooltip.
+Select **More** to open the card. When the card is open, the button reads **Close**. Open, the card shows the condition first, then the organ. The organ card shows the organ text and its sources. The summary line scrolls with the panel. The Selected bar does not. A hidden line tells a screen reader what is selected, because the text in a closed card is not read. An organ that is part of the condition also has the text "Part of the selected condition" for a screen reader and as a tooltip.
 
 The condition card shows what changes, the typical symptoms, when to get help, a link to the full guide on the Health Hub, and the sources. It shows the linked conditions as buttons. The IBD card links to Crohn's disease, ulcerative colitis and microscopic colitis.
 

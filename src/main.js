@@ -9,7 +9,7 @@ import { loadFaceTracker, faceCrop, readJawScore, createJawCalibration, FACE_SIZ
 import { validateContent, conditionPicture, organPicture, combinePictures, organsInCondition } from "./content.js";
 import { meshesForPart, PART_LABEL_POINT, ARM_PIECES, shortName } from "./config.js";
 import { videoInputs, chosenCamera, cameraConstraints, cameraGone, cameraForgotten } from "./cameras.js";
-import { renderList, renderChips, markSelected, markRelated, cardSummary, renderOrganCard, renderConditionCard, renderEmptyCard } from "./cards.js";
+import { renderList, renderChips, renderRange, markSelected, markRelated, cardSummary, renderOrganCard, renderConditionCard, renderEmptyCard } from "./cards.js";
 
 const el = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -189,14 +189,12 @@ function select(change) {
   el("card-title").textContent = summary.title;
   // The card body is in a closed <details> at the start, so it is not read aloud. This line says what is selected.
   el("card-live").textContent = `${summary.eyebrow}: ${summary.title}`;
-  el("card-more").textContent = condition && condition.steps && condition.steps.length ? "Slider" : "More";
+  el("card-more").textContent = "More";
   const card = el("card");
   const parts = [];
   if (condition) {
     const box = document.createElement("section");
     renderConditionCard(box, content, condition, {
-      step: app.step,
-      onStep: (index) => { app.step = index; app.needsDraw = true; showCaption(); },
       onLinked: (id) => select({ conditionId: id, step: 0 }),
     });
     parts.push(box);
@@ -208,6 +206,11 @@ function select(change) {
   }
   if (parts.length) card.replaceChildren(...parts);
   else renderEmptyCard(card, app.mode);
+  // The range slider of the condition sits under the condition chips, not in the card.
+  renderRange(el("condition-range"), content, condition, {
+    step: app.step,
+    onStep: (index) => { app.step = index; app.needsDraw = true; showCaption(); },
+  });
 
   // No camera view: move the camera toward the selected organ, or to the gut for a condition.
   let goal = { target: [0, 6, 0], distance: 190 };
