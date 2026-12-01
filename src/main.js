@@ -208,11 +208,14 @@ function select(change) {
   }
   if (parts.length) card.replaceChildren(...parts);
   else renderEmptyCard(card, app.mode);
-  // The range slider of the condition sits under the condition chips, not in the card.
-  renderRange(el("condition-range"), content, condition, {
-    step: app.step,
-    onStep: (index) => { app.step = index; app.needsDraw = true; showCaption(); },
-  });
+  // The range slider of the condition sits under the condition chips, not in the card. It is built again only when this
+  // call sets the condition (that also resets the step). An organ change keeps the box, so an open step text stays open.
+  if (Object.hasOwn(change, "conditionId")) {
+    renderRange(el("condition-range"), content, condition, {
+      step: app.step,
+      onStep: (index) => { app.step = index; app.needsDraw = true; showCaption(); },
+    });
+  }
 
   // No camera view: move the camera toward the selected organ, or to the gut for a condition.
   let goal = { target: [0, 6, 0], distance: 190 };
