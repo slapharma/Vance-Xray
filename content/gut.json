@@ -4,6 +4,7 @@
   "notice": {
     "short": "This is an educational picture. It cannot diagnose or treat any condition.",
     "help": "In an emergency call 999. For urgent advice that is not an emergency, call NHS 111. For anything else, speak to your GP or specialist team.",
+    "compact": "Emergency: call 999. Urgent advice: NHS 111. More in the About tab.",
     "symptoms": "Many conditions have the same symptoms. Symptoms alone cannot tell you which condition you have. Only a doctor can make a diagnosis.",
     "diagram": "This is a diagram of an example. It is not a stage of your condition, and it does not show your body.",
     "caption": "Example diagram. This is not your body.",

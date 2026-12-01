@@ -136,6 +136,10 @@ async function loadView() {
   el("stage-caption").textContent = content.notice.caption;
   el("notice-short").textContent = content.notice.short;
   el("notice-help").textContent = content.notice.help;
+  // All safety text comes from the content file, so it is in the clinical review and in the content tests.
+  el("notice-compact").textContent = content.notice.compact;
+  el("about-short").textContent = content.notice.short;
+  el("about-help").textContent = content.notice.help;
   el("notice-model").textContent = content.notice.model;
   // A second click on the selected entry clears it. A condition and an organ can be selected together.
   renderList(el("organ-list"), content.organs, (id) => select({ organId: app.organId === id ? null : id }));

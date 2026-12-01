@@ -456,7 +456,7 @@ The bottom bar shows the safety notice. The text comes from `content/gut.json`:
 
 The notice has an X button. The X hides the notice for this visit only. The page keeps the choice in sessionStorage, under the key `gastro-xray/notice-closed`. Browsers keep sessionStorage for one tab. A reload in the same tab keeps the notice hidden. A new tab shows it again. The **Safety** button in the footer shows the notice again at once. The About tab always holds the full safety text.
 
-On a window 900 pixels wide or less, the notice shows a short line instead: "Emergency: 999. Urgent advice: NHS 111. More in About."
+On a window 900 pixels wide or less, the notice shows a short line instead: "Emergency: call 999. Urgent advice: NHS 111. More in the About tab."
 
 The bottom bar also shows the draft mark, and the credit for BodyParts3D. On a window 900 pixels wide or less, the credit is hidden.
 

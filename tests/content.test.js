@@ -14,7 +14,7 @@ const EM_DASH = String.fromCharCode(0x2014);
 // A small content object that passes every rule. Each validation test copies it and breaks one thing.
 const BASE = {
   reviewStatus: "DRAFT. Test fixture.",
-  notice: { short: "Short notice.", help: "Help notice.", model: "Model notice.", symptoms: "Symptoms notice.", diagram: "Diagram notice.", caption: "Caption notice." },
+  notice: { short: "Short notice.", help: "Help notice.", compact: "Compact notice.", model: "Model notice.", symptoms: "Symptoms notice.", diagram: "Diagram notice.", caption: "Caption notice." },
   sources: { A: { name: "Source A", url: "https://example.org/a" } },
   organs: [
     { id: "mouth", name: "Mouth", parts: ["mouth"], text: "Teeth chew food.", sources: ["A"] },
@@ -282,6 +282,7 @@ describe("validateContent rules for notices", () => {
     assert.deepStrictEqual(problemsAfter((c) => { delete c.notice; }), [
       "notice.short is missing.",
       "notice.help is missing.",
+      "notice.compact is missing.",
       "notice.model is missing.",
       "notice.symptoms is missing.",
       "notice.diagram is missing.",

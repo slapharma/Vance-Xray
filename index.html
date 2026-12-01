@@ -126,7 +126,8 @@
 
       <section class="panel notes" id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
         <h2 class="list-title">Safety</h2>
-        <p class="about-safety"><strong>This is an educational picture. It cannot diagnose or treat any condition.</strong> In an emergency call 999. For urgent advice that is not an emergency, call NHS 111.</p>
+        <!-- Filled from content/gut.json (notice.short and notice.help), like the notice bar. -->
+        <p class="about-safety"><strong id="about-short">This is an educational picture. It cannot diagnose or treat any condition.</strong> <span id="about-help">In an emergency call 999. For urgent advice that is not an emergency, call NHS 111. For anything else, speak to your GP or specialist team.</span></p>
         <p id="notice-model">The model is one adult from an anatomy dataset. It is not a scan of you.</p>
         <p>This tool gives general information only. It does not replace advice from your doctor or specialist team. It does not ask about your health and it stores no health information.</p>
         <p>Anatomy models: BodyParts3D, © The Database Center for Life Science licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution 4.0 International</a>. The meshes were joined, simplified and converted for this tool.</p>
@@ -138,7 +139,7 @@
     <!-- The safety notice. The X hides it for this visit only; it shows again on the next visit, and the Safety button shows it again now. -->
     <aside class="notice" id="notice" aria-label="Safety notice">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3zm0 6v5m0 3v.01"/></svg>
-      <p><strong id="notice-short">This is an educational picture. It cannot diagnose or treat any condition.</strong> <span id="notice-help">In an emergency call 999. For urgent advice that is not an emergency, call NHS 111.</span><span class="notice-compact">Emergency: 999. Urgent advice: NHS 111. More in About.</span></p>
+      <p><strong id="notice-short">This is an educational picture. It cannot diagnose or treat any condition.</strong> <span id="notice-help">In an emergency call 999. For urgent advice that is not an emergency, call NHS 111. For anything else, speak to your GP or specialist team.</span><span class="notice-compact" id="notice-compact">Emergency: call 999. Urgent advice: NHS 111. More in the About tab.</span></p>
       <button type="button" class="notice-close" id="notice-close" aria-label="Close the safety notice">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>

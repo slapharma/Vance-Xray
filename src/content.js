@@ -32,7 +32,8 @@ export function validateContent(content, meshNames) {
   const sources = (content && content.sources) || {};
   if (!content || !Array.isArray(content.organs) || !Array.isArray(content.conditions)) return ["The content has no organs or no conditions list."];
   // The page shows each of these notices. A missing one must stop the page, not leave an empty line.
-  const notices = ["short", "help", "model", "symptoms", "diagram", "caption"];
+  // "compact" is the short safety line on a phone (with "short"); the About tab shows "short" and "help" in full.
+  const notices = ["short", "help", "compact", "model", "symptoms", "diagram", "caption"];
   if (content.conditions.some((condition) => condition.pattern === "hidden")) notices.push("hidden");
   for (const key of notices) {
     if (!content.notice || typeof content.notice[key] !== "string" || !content.notice[key].trim()) problems.push(`notice.${key} is missing.`);

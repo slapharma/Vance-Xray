@@ -114,4 +114,20 @@ describe("content safety: wording and status", () => {
   it("says in the short notice that the picture cannot diagnose", () => {
     assert.ok(content.notice.short.includes("cannot diagnose"), `short notice was: ${content.notice.short}`);
   });
+
+  // A phone shows the compact line instead of the full help text, so it must still give both numbers.
+  // The About tab shows the full help text, so that one must give both numbers too.
+  it("gives the emergency number 999 and NHS 111 in the compact phone notice and in the full help text", () => {
+    for (const key of ["compact", "help"]) {
+      const text = content.notice[key];
+      assert.equal(typeof text, "string", `notice.${key} is missing`);
+      assert.match(text, /\b999\b/, `notice.${key} has no 999: ${text}`);
+      assert.match(text, /\bNHS 111\b/, `notice.${key} has no NHS 111: ${text}`);
+    }
+  });
+
+  // The compact line is on screen with the short disclaimer; it must stay short enough for one or two phone lines.
+  it("keeps the compact phone notice under 90 characters", () => {
+    assert.ok(content.notice.compact.length < 90, `compact notice has ${content.notice.compact.length} characters`);
+  });
 });
