@@ -2133,3 +2133,194 @@ describe("createBodyFollower hand piece", () => {
     assert.ok(Math.abs(ratio - 1.5) < EXACT, `ratio was ${ratio}`);
   });
 });
+
+// Added with the 2026-12-01 camera log: the upside-down rule, the shoulder and hip span rules, the proportion limits, and the
+// relax of the proportion when the hips leave. A "log person" has its shoulders at y 0.90, its hips at y 0.88 and its nose at
+// y 0.94 (picture fractions, y down), as in the log. Only the points that follow() reads are set.
+function logPerson({ shoulderSpan, hipY, hipVisibility = 1 }) {
+  const landmarks = Array.from({ length: 33 }, () => undefined);
+  landmarks[POSE.nose] = { x: 0.5, y: 0.94, z: 0, visibility: 1 };
+  landmarks[POSE.shoulderL] = { x: 0.5 + shoulderSpan / 2, y: 0.9, z: 0, visibility: 1 };
+  landmarks[POSE.shoulderR] = { x: 0.5 - shoulderSpan / 2, y: 0.9, z: 0, visibility: 1 };
+  landmarks[POSE.hipL] = { x: 0.51, y: hipY, z: 0, visibility: hipVisibility };
+  landmarks[POSE.hipR] = { x: 0.49, y: hipY, z: 0, visibility: hipVisibility };
+  return landmarks;
+}
+
+// Hips only (no shoulders in view), the nose above them, so the hip fit is the only fit that can be made.
+function hipsOnly(span) {
+  const landmarks = Array.from({ length: 33 }, () => undefined);
+  landmarks[POSE.nose] = { x: 0.5, y: 0.2, z: 0, visibility: 1 };
+  landmarks[POSE.hipL] = { x: 0.5 + span / 2, y: 0.6, z: 0, visibility: 1 };
+  landmarks[POSE.hipR] = { x: 0.5 - span / 2, y: 0.6, z: 0, visibility: 1 };
+  return landmarks;
+}
+
+// The model's anchors with the hips moved along the trunk by the factor k. The demo drawn from them has a trunk
+// k times the model's, so the measured proportion is (1 + k) / 2 (1.3 gives 1.15, 0.7 gives 0.85).
+function stretchedHips(k) {
+  return { ...ANCHORS, hipL: [ANCHORS.hipL[0], ANCHORS.hipL[1] * k, ANCHORS.hipL[2]], hipR: [ANCHORS.hipR[0], ANCHORS.hipR[1] * k, ANCHORS.hipR[2]] };
+}
+
+describe("createBodyFollower upside-down rule", () => {
+  it("gives no fit for the small person from the log, whose hips are above the shoulders", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(logPerson({ shoulderSpan: 0.02, hipY: 0.88 }), null, 0, W, H), false);
+    assert.equal(body.state.found, false);
+  });
+
+  it("gives no fit when the hips are above the shoulders, even with wide shoulders", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(logPerson({ shoulderSpan: 0.2, hipY: 0.88 }), null, 0, W, H), false);
+  });
+
+  it("gives a fit with wide shoulders and the hips below them (the same frame with the hips moved)", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(logPerson({ shoulderSpan: 0.2, hipY: 0.92 }), null, 0, W, H), true);
+  });
+
+  it("does not change the state when a frame with the hips above the shoulders is rejected", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const before = JSON.stringify(body.state);
+    const upside = demoPose(T, ANCHORS, W, H);
+    const shoulderY = (upside.landmarks[POSE.shoulderL].y + upside.landmarks[POSE.shoulderR].y) / 2;
+    upside.landmarks[POSE.hipL].y = shoulderY - 0.05;
+    upside.landmarks[POSE.hipR].y = shoulderY - 0.05;
+    assert.equal(body.follow(upside.landmarks, upside.world, 33, W, H), false);
+    assert.equal(JSON.stringify(body.state), before);
+  });
+
+  it("applies the rule when both hips have visibility exactly 0.5", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(logPerson({ shoulderSpan: 0.2, hipY: 0.88, hipVisibility: 0.5 }), null, 0, W, H), false);
+  });
+
+  it("does not apply the rule when a hip has visibility 0.49, so the shoulders alone give a fit", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(logPerson({ shoulderSpan: 0.2, hipY: 0.88, hipVisibility: 0.49 }), null, 0, W, H), true);
+  });
+
+  it("does not apply the rule when a hip is above the top of the picture", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(logPerson({ shoulderSpan: 0.2, hipY: -0.01 }), null, 0, W, H), true);
+  });
+});
+
+describe("createBodyFollower shoulder span rule", () => {
+  it("gives no fit when the shoulders are 0.05 of the width apart, under the minimum of 0.06", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(logPerson({ shoulderSpan: 0.05, hipY: 0.92 }), null, 0, W, H), false);
+    assert.equal(body.state.found, false);
+  });
+
+  it("gives a fit when the shoulders are 0.07 of the width apart, over the minimum", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(logPerson({ shoulderSpan: 0.07, hipY: 0.92 }), null, 0, W, H), true);
+  });
+
+  it("gives no fit for the small person from the log when only the span rule applies (hips below the shoulders)", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(logPerson({ shoulderSpan: 0.02, hipY: 0.92 }), null, 0, W, H), false);
+    assert.equal(body.state.found, false);
+  });
+});
+
+describe("createBodyFollower hip span rule", () => {
+  it("gives no hip fit when the hips are 0.02 of the width apart, under the minimum of 0.03", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(hipsOnly(0.02), null, 0, W, H), false);
+    assert.equal(body.state.found, false);
+  });
+
+  it("gives a hip fit when the hips are 0.04 of the width apart (control)", () => {
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(hipsOnly(0.04), null, 0, W, H), true);
+    assert.equal(body.state.usedHips, true);
+  });
+});
+
+describe("createBodyFollower proportion limits of 0.8 to 1.25", () => {
+  it("does not use a measured proportion of 1.3, which the old limit of 1.4 let in", () => {
+    const body = createBodyFollower(ANCHORS);
+    const frame = demoPose(T, stretchedHips(1.6), W, H);
+    assert.equal(body.follow(frame.landmarks, frame.world, 0, W, H), true);
+    assert.equal(body.state.usedHips, false);
+    assert.equal(body.state.ratio, 1);
+  });
+
+  it("does not use a measured proportion of 0.75, which the old limit of 0.7 let in", () => {
+    const body = createBodyFollower(ANCHORS);
+    const frame = demoPose(T, stretchedHips(0.5), W, H);
+    assert.equal(body.follow(frame.landmarks, frame.world, 0, W, H), true);
+    assert.equal(body.state.usedHips, false);
+    assert.equal(body.state.ratio, 1);
+  });
+
+  it("uses a measured proportion of 1.225, which is inside the limits", () => {
+    const body = createBodyFollower(ANCHORS);
+    const frame = demoPose(T, stretchedHips(1.45), W, H);
+    body.follow(frame.landmarks, frame.world, 0, W, H);
+    assert.equal(body.state.usedHips, true);
+    assert.ok(Math.abs(body.state.ratio - 1.225) < RATIO_TOL, `ratio was ${body.state.ratio}`);
+  });
+});
+
+describe("createBodyFollower proportion relaxes to 1 when the hips leave", () => {
+  it("moves a learned proportion of 1.15 toward 1 by 1 - 1/e after 4000 ms without hips", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, TALL, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const learned = body.state.ratio;
+    const hidden = demoPose(T, TALL, W, H);
+    hidden.landmarks[POSE.hipL].visibility = 0;
+    hidden.landmarks[POSE.hipR].visibility = 0;
+    body.follow(hidden.landmarks, hidden.world, 4000, W, H);
+    const expected = learned + (1 - learned) * (1 - Math.exp(-1));
+    assert.equal(body.state.usedHips, false);
+    assert.ok(Math.abs(body.state.ratio - expected) < EXACT, `ratio was ${body.state.ratio}, expected ${expected}`);
+  });
+
+  it("moves a learned proportion of 0.85 up toward 1 after the hips leave", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, stretchedHips(0.7), W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const learned = body.state.ratio;
+    const hidden = demoPose(T, stretchedHips(0.7), W, H);
+    hidden.landmarks[POSE.hipL].visibility = 0;
+    hidden.landmarks[POSE.hipR].visibility = 0;
+    body.follow(hidden.landmarks, hidden.world, 4000, W, H);
+    const expected = learned + (1 - learned) * (1 - Math.exp(-1));
+    assert.ok(Math.abs(body.state.ratio - expected) < EXACT, `ratio was ${body.state.ratio}, expected ${expected}`);
+  });
+
+  it("does not change the proportion when no time has passed after the hips leave", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, TALL, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const learned = body.state.ratio;
+    const hidden = demoPose(T, TALL, W, H);
+    hidden.landmarks[POSE.hipL].visibility = 0;
+    hidden.landmarks[POSE.hipR].visibility = 0;
+    body.follow(hidden.landmarks, hidden.world, 0, W, H);
+    assert.equal(body.state.ratio, learned);
+  });
+
+  it("moves to a new hip measurement by 1 - 1/e over 250 ms, not over the 4000 ms relax time", () => {
+    const reference = createBodyFollower(ANCHORS);
+    const tall = demoPose(T, TALL, W, H);
+    reference.follow(tall.landmarks, tall.world, 0, W, H);
+    const measured = reference.state.ratio;
+    const body = createBodyFollower(ANCHORS);
+    const hidden = demoPose(T, TALL, W, H);
+    hidden.landmarks[POSE.hipL].visibility = 0;
+    hidden.landmarks[POSE.hipR].visibility = 0;
+    body.follow(hidden.landmarks, hidden.world, 0, W, H);
+    const seen = demoPose(T, TALL, W, H);
+    body.follow(seen.landmarks, seen.world, 33, W, H);
+    const expected = 1 + (measured - 1) * (1 - Math.exp(-33 / 250));
+    assert.equal(body.state.usedHips, true);
+    assert.ok(Math.abs(body.state.ratio - expected) < EXACT, `ratio was ${body.state.ratio}, expected ${expected}`);
+  });
+});

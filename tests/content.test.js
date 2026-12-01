@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateContent, conditionPicture, organPicture } from "../src/content.js";
+import { validateContent, conditionPicture, organPicture, combinePictures, organsInCondition } from "../src/content.js";
 
 const meta = JSON.parse(readFileSync(new URL("../data/meta.json", import.meta.url), "utf8"));
 const realContent = JSON.parse(readFileSync(new URL("../content/gut.json", import.meta.url), "utf8"));
@@ -438,5 +438,103 @@ describe("organPicture", () => {
 
   it("gives an empty focus for an organ with no parts", () => {
     assert.deepStrictEqual(organPicture({}).focus, []);
+  });
+});
+
+// Two pictures for one selection (a condition and an organ). Each one can be null.
+const CONDITION_PIC = { pattern: "patchy", levels: { ileum: 0.4 }, focus: ["ileum"], pouches: 3, inflamedPouches: 1, growth: 0.5 };
+const ORGAN_PIC = { pattern: "none", levels: {}, focus: ["caecum", "rectum"], pouches: 0, inflamedPouches: 0, growth: 0 };
+const EMPTY = { pattern: "none", levels: {}, focus: [], pouches: 0, inflamedPouches: 0, growth: 0 };
+
+describe("combinePictures with a missing picture", () => {
+  it("returns the organ picture when the condition picture is null", () => {
+    assert.equal(combinePictures(null, ORGAN_PIC), ORGAN_PIC);
+  });
+
+  it("returns the organ picture when the condition picture is undefined", () => {
+    assert.equal(combinePictures(undefined, ORGAN_PIC), ORGAN_PIC);
+  });
+
+  it("returns the condition picture when the organ picture is null", () => {
+    assert.equal(combinePictures(CONDITION_PIC, null), CONDITION_PIC);
+  });
+
+  it("returns an empty picture when both are null", () => {
+    assert.deepStrictEqual(combinePictures(null, null), EMPTY);
+  });
+});
+
+describe("combinePictures focus and other fields", () => {
+  it("gives the union of both focus lists with no duplicate, the condition's meshes first", () => {
+    const condition = { ...CONDITION_PIC, focus: ["ileum", "caecum"] };
+    assert.deepStrictEqual(combinePictures(condition, ORGAN_PIC).focus, ["ileum", "caecum", "rectum"]);
+  });
+
+  it("keeps the focus of the condition when the organ adds no meshes", () => {
+    const organ = { ...ORGAN_PIC, focus: [] };
+    assert.deepStrictEqual(combinePictures(CONDITION_PIC, organ).focus, ["ileum"]);
+  });
+
+  it("takes the pattern, levels, pouches, inflamed pouches and growth from the condition picture", () => {
+    const combined = combinePictures(CONDITION_PIC, ORGAN_PIC);
+    assert.equal(combined.pattern, "patchy");
+    assert.deepStrictEqual(combined.levels, { ileum: 0.4 });
+    assert.equal(combined.pouches, 3);
+    assert.equal(combined.inflamedPouches, 1);
+    assert.equal(combined.growth, 0.5);
+  });
+
+  it("does not change either picture it is given", () => {
+    const conditionBefore = structuredClone(CONDITION_PIC);
+    const organBefore = structuredClone(ORGAN_PIC);
+    combinePictures(CONDITION_PIC, ORGAN_PIC);
+    assert.deepStrictEqual(CONDITION_PIC, conditionBefore);
+    assert.deepStrictEqual(ORGAN_PIC, organBefore);
+  });
+});
+
+// The real content: the condition "crohns" in content/gut.json.
+const CROHNS = realContent.conditions.find((condition) => condition.id === "crohns");
+
+describe("organsInCondition on the real content", () => {
+  it("returns the organs of crohns: ileum, caecum, colon and rectum, in the order of the organ list", () => {
+    assert.deepStrictEqual(organsInCondition(realContent.organs, CROHNS), ["ileum", "caecum", "colon", "rectum"]);
+  });
+
+  it("returns the caecum and the colon for the hidden condition microscopic, from its highlight", () => {
+    const microscopic = realContent.conditions.find((condition) => condition.id === "microscopic");
+    assert.deepStrictEqual(organsInCondition(realContent.organs, microscopic), ["caecum", "colon"]);
+  });
+});
+
+describe("organsInCondition rules", () => {
+  it("returns an empty list when the condition is null", () => {
+    assert.deepStrictEqual(organsInCondition(realContent.organs, null), []);
+  });
+
+  it("returns an empty list when the organ list is missing", () => {
+    assert.deepStrictEqual(organsInCondition(undefined, CROHNS), []);
+  });
+
+  it("returns an empty list when the organ list is empty", () => {
+    assert.deepStrictEqual(organsInCondition([], CROHNS), []);
+  });
+
+  it("includes an organ when only one of its parts is in the picture", () => {
+    const organs = [{ id: "colon", parts: ["ascending", "transverse", "descending", "sigmoid"] }];
+    const condition = { pattern: "hidden", highlight: ["sigmoid"], steps: [] };
+    assert.deepStrictEqual(organsInCondition(organs, condition), ["colon"]);
+  });
+
+  it("leaves out an organ whose parts have no mesh in the picture", () => {
+    const organs = [{ id: "stomach", parts: ["stomach"] }, { id: "rectum", parts: ["rectum"] }];
+    const condition = { pattern: "hidden", highlight: ["rectum"], steps: [] };
+    assert.deepStrictEqual(organsInCondition(organs, condition), ["rectum"]);
+  });
+
+  it("counts the colon for a pouches condition with no steps, through its sigmoid and descending meshes", () => {
+    const organs = [{ id: "colon", parts: ["ascending", "transverse", "descending", "sigmoid"] }];
+    const condition = { pattern: "pouches", steps: [] };
+    assert.deepStrictEqual(organsInCondition(organs, condition), ["colon"]);
   });
 });

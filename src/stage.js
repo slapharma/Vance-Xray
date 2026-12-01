@@ -155,7 +155,7 @@ export function createStage({ canvas, meta, buffer }) {
       body.matrix.identity();
       body.matrixWorldNeedsUpdate = true;
       body.visible = true;
-      headMatrix(0, 0, 0);
+      headMatrix(0, 0, 0, 1);
       shared.worldToBody.value.identity();
       placeArms(null);
     }
@@ -207,17 +207,22 @@ export function createStage({ canvas, meta, buffer }) {
     body.matrixWorldNeedsUpdate = true;
     body.visible = true;
     shared.worldToBody.value.copy(body.matrix).invert();
-    headMatrix(tracked.headRoll || 0, tracked.yaw, tracked.jaw || 0);
+    // The trunk can be taller or shorter than the model (the learned proportion sy / sx). The head keeps its own shape:
+    // its height is scaled back by sx / sy about the top of the spine, so the skull is not squashed or stretched.
+    const keepShape = tracked.sy > 0 && tracked.sx > 0 ? tracked.sx / tracked.sy : 1;
+    headMatrix(tracked.headRoll || 0, tracked.yaw, tracked.jaw || 0, keepShape);
     placeArms(tracked.arms);
   }
 
   // roll: the tilt of the head in the picture plane (rad). yaw: the turn of the body, because the head group is inside
   // that turn and a tilt in the picture plane is a tilt about the turned axis. jaw: 0 (closed) to 1 (open).
   const JAW_OPEN = 0.5;            // rad of the widest opening
-  const tiltAxis = new THREE.Vector3(), tiltTurn = new THREE.Matrix4(), tiltBack = new THREE.Matrix4();
-  function headMatrix(roll, yaw, jaw) {
+  const tiltAxis = new THREE.Vector3(), tiltTurn = new THREE.Matrix4(), tiltBack = new THREE.Matrix4(), headShape = new THREE.Matrix4();
+  function headMatrix(roll, yaw, jaw, keepShape) {
     tiltAxis.set(-Math.sin(yaw), 0, Math.cos(yaw));
+    // The height correction is outside the tilt: the body scales the model's height after this matrix, so the two cancel.
     headGroup.matrix.makeTranslation(neckPivot.x, neckPivot.y, neckPivot.z)
+      .multiply(headShape.makeScale(1, clamp(keepShape, 0.5, 2), 1))
       .multiply(tiltTurn.makeRotationAxis(tiltAxis, roll))
       .multiply(tiltBack.makeTranslation(-neckPivot.x, -neckPivot.y, -neckPivot.z));
     headGroup.matrixWorldNeedsUpdate = true;

@@ -7,8 +7,14 @@ import { FACE_MODEL, VISION_BUNDLE, VISION_WASM } from "./config.js";
 export const FACE_SIZE = 256;           // pixels. The crop is drawn to a canvas of this size.
 const MIN_CROP = 112;                   // pixels of the camera picture
 const CROP_PER_SHOULDER = 0.95;         // the crop side, as a part of the shoulder width in the picture
-const JAW_DEAD_ZONE = 0.04;             // a "jawOpen" below this is noise from a closed mouth
-const JAW_FULL = 0.5;                   // a "jawOpen" of this is a wide open mouth
+// The "jawOpen" value of a CLOSED mouth is not 0, and it is different for each person: a real camera log (2026-12-01) gave
+// 0.13 to 0.27 for a closed mouth. So the closed level is learned: it is the lowest recent value (it follows a lower value at
+// once and rises slowly). The mouth starts to open JAW_MARGIN above it, and never below JAW_MIN_START.
+const JAW_BASE_START = 0.2;             // the closed level before any value is seen
+const JAW_BASE_RISE = 0.02;             // per second: how fast the closed level can rise (a mouth that stays open does not become "closed")
+const JAW_MARGIN = 0.1;
+const JAW_MIN_START = 0.25;
+const JAW_RANGE = 0.35;                 // this far above the start is a wide open mouth
 
 export async function loadFaceTracker() {
   const vision = await import(/* @vite-ignore */ VISION_BUNDLE);
@@ -38,15 +44,25 @@ export function faceCrop(landmarks, width, height) {
   return { x, y, size };
 }
 
-// "jawOpen" (0 to 1) -> how far the model's jaw opens (0 to 1).
-export function jawFromScore(score) {
-  if (!Number.isFinite(score)) return 0;
-  return Math.min(1, Math.max(0, (score - JAW_DEAD_ZONE) / (JAW_FULL - JAW_DEAD_ZONE)));
-}
-
-// Face tracker result -> the jaw value 0 to 1, or null when no face is found.
-export function readJaw(result) {
+// Face tracker result -> the "jawOpen" value 0 to 1, or null when no face is found.
+export function readJawScore(result) {
   const shapes = result && result.faceBlendshapes && result.faceBlendshapes[0];
   const category = shapes && shapes.categories && shapes.categories.find((entry) => entry.categoryName === "jawOpen");
-  return category && Number.isFinite(category.score) ? jawFromScore(category.score) : null;
+  return category && Number.isFinite(category.score) ? category.score : null;
+}
+
+// Learns the closed level of this person's mouth and turns "jawOpen" into how far the model's jaw opens (0 to 1).
+export function createJawCalibration() {
+  let base = JAW_BASE_START;
+  return {
+    // score: "jawOpen", or null when no face is found (then the result is null: the jaw closes). elapsedMs: since the last call.
+    update(score, elapsedMs) {
+      if (!Number.isFinite(score)) return null;
+      base = score <= base ? score : Math.min(score, base + JAW_BASE_RISE * Math.max(0, elapsedMs || 0) / 1000);
+      const start = Math.max(JAW_MIN_START, base + JAW_MARGIN);
+      return Math.min(1, Math.max(0, (score - start) / JAW_RANGE));
+    },
+    get base() { return base; },
+    reset() { base = JAW_BASE_START; },
+  };
 }

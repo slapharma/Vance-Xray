@@ -140,3 +140,18 @@ export function organPicture(organ) {
 }
 
 export const EMPTY_PICTURE = Object.freeze({ pattern: "none", levels: {}, focus: [], pouches: 0, inflamedPouches: 0, growth: 0 });
+
+// A condition and an organ can be selected together. The picture is the condition's picture, and the organ stays in
+// focus too, so the user sees the organ inside the condition. Either one can be null.
+export function combinePictures(conditionPic, organPic) {
+  if (!conditionPic) return organPic || EMPTY_PICTURE;
+  if (!organPic) return conditionPic;
+  return { ...conditionPic, focus: [...new Set([...conditionPic.focus, ...organPic.focus])] };
+}
+
+// The ids of the organs that a condition involves: the organs that have a mesh in the condition's picture.
+export function organsInCondition(organs, condition) {
+  if (!condition) return [];
+  const focus = new Set(conditionPicture(condition, 0).focus);
+  return (organs || []).filter((organ) => (organ.parts || []).some((part) => meshesForPart(part).some((mesh) => focus.has(mesh)))).map((organ) => organ.id);
+}

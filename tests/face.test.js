@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { faceCrop, jawFromScore, readJaw } from "../src/face.js";
+import { faceCrop, readJawScore, createJawCalibration } from "../src/face.js";
 
 const EXACT = 1e-9;
 const W = 800;
@@ -103,69 +103,211 @@ describe("faceCrop position", () => {
   });
 });
 
-describe("jawFromScore", () => {
-  it("is 0 at the dead zone edge of 0.04", () => {
-    assert.equal(jawFromScore(0.04), 0);
-  });
-
-  it("is 0 for a score under the dead zone", () => {
-    assert.equal(jawFromScore(0.02), 0);
-  });
-
-  it("is 0.5 at the middle score of 0.27", () => {
-    assert.ok(Math.abs(jawFromScore(0.27) - 0.5) < EXACT, `value was ${jawFromScore(0.27)}`);
-  });
-
-  it("is 1 at a score of 0.5, the full open mouth", () => {
-    assert.equal(jawFromScore(0.5), 1);
-  });
-
-  it("is 1 for a score above 0.5", () => {
-    assert.equal(jawFromScore(0.9), 1);
-  });
-
-  it("is 0 for a negative score", () => {
-    assert.equal(jawFromScore(-0.3), 0);
-  });
-
-  it("is 0 for NaN", () => {
-    assert.equal(jawFromScore(NaN), 0);
-  });
-});
-
-describe("readJaw", () => {
+describe("readJawScore", () => {
   const withScores = (categories) => ({ faceBlendshapes: [{ categories }] });
 
   it("returns null when there is no result", () => {
-    assert.equal(readJaw(null), null);
+    assert.equal(readJawScore(null), null);
   });
 
   it("returns null when the result has no blendshapes field", () => {
-    assert.equal(readJaw({}), null);
+    assert.equal(readJawScore({}), null);
   });
 
   it("returns null when no face is found (an empty list of faces)", () => {
-    assert.equal(readJaw({ faceBlendshapes: [] }), null);
+    assert.equal(readJawScore({ faceBlendshapes: [] }), null);
   });
 
   it("returns null when the jawOpen category is missing", () => {
-    assert.equal(readJaw(withScores([{ categoryName: "mouthSmileLeft", score: 0.9 }])), null);
+    assert.equal(readJawScore(withScores([{ categoryName: "mouthSmileLeft", score: 0.9 }])), null);
   });
 
   it("returns null when the jawOpen score is not a number", () => {
-    assert.equal(readJaw(withScores([{ categoryName: "jawOpen", score: NaN }])), null);
+    assert.equal(readJawScore(withScores([{ categoryName: "jawOpen", score: NaN }])), null);
   });
 
-  it("returns the jaw value for the jawOpen score, found among other categories", () => {
+  it("returns the raw jawOpen score, found among other categories", () => {
     const result = withScores([
       { categoryName: "mouthSmileLeft", score: 0.9 },
       { categoryName: "eyeBlinkLeft", score: 0.1 },
       { categoryName: "jawOpen", score: 0.27 },
     ]);
-    assert.ok(Math.abs(readJaw(result) - 0.5) < EXACT, `value was ${readJaw(result)}`);
+    assert.equal(readJawScore(result), 0.27);
   });
 
-  it("returns 1 for a jawOpen score of 0.5 or more", () => {
-    assert.equal(readJaw(withScores([{ categoryName: "jawOpen", score: 0.7 }])), 1);
+  it("returns the raw score and does not map it to the jaw value", () => {
+    assert.equal(readJawScore(withScores([{ categoryName: "jawOpen", score: 0.6 }])), 0.6);
+  });
+});
+
+describe("createJawCalibration starting level", () => {
+  it("starts with a closed level of 0.2", () => {
+    assert.equal(createJawCalibration().base, 0.2);
+  });
+
+  it("returns the closed level to 0.2 on reset", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.13, 0);
+    calibration.reset();
+    assert.equal(calibration.base, 0.2);
+  });
+
+  it("reads a fresh calibration's score of 0.27 as closed after reset, the same as before any learning", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.13, 0);
+    calibration.reset();
+    // Start is max(0.25, 0.2 + 0.1) = 0.3, so 0.27 is below it.
+    assert.equal(calibration.update(0.27, 0), 0);
+  });
+
+  it("keeps two calibrations apart: learning in one does not change the other", () => {
+    const first = createJawCalibration();
+    const second = createJawCalibration();
+    first.update(0.13, 0);
+    assert.equal(second.base, 0.2);
+  });
+});
+
+describe("createJawCalibration closed mouth from the real camera log", () => {
+  it("reads a closed mouth at 0.13 as closed once the closed level is learned", () => {
+    const calibration = createJawCalibration();
+    assert.equal(calibration.update(0.13, 0), 0);
+  });
+
+  it("reads a closed mouth at 0.27 as nearly closed when the closed level was learned near 0.13", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.13, 0);
+    // Start is max(0.25, 0.13 + 0.1) = 0.25, so the value is (0.27 - 0.25) / 0.35 = 0.0571 (under 0.1).
+    const value = calibration.update(0.27, 0);
+    assert.ok(Math.abs(value - 0.02 / 0.35) < EXACT, `value was ${value}`);
+    assert.ok(value < 0.1, `value was ${value}`);
+  });
+
+  it("reads a wide-open mouth at 0.6 as fully open once the closed level is learned near 0.13", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.13, 0);
+    // Start is 0.25, so (0.6 - 0.25) / 0.35 = 1.
+    assert.ok(Math.abs(calibration.update(0.6, 0) - 1) < EXACT);
+  });
+
+  it("reads 0.6 as 0.86 with no closed level learned yet, because the start is then 0.3", () => {
+    // Characterises the start before any closed frame: (0.6 - 0.3) / 0.35 = 0.857. A wide-open 0.6 reads as 1 only once
+    // the closed level has been learned near 0.15 or lower.
+    const calibration = createJawCalibration();
+    assert.ok(Math.abs(calibration.update(0.6, 0) - 0.3 / 0.35) < EXACT);
+  });
+
+  it("clamps a score far above the open level to 1", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.13, 0);
+    assert.equal(calibration.update(0.9, 0), 1);
+  });
+
+  it("clamps a score of 0 to 0 and does not give a negative jaw value", () => {
+    const calibration = createJawCalibration();
+    assert.equal(calibration.update(0, 0), 0);
+  });
+
+  it("drops the closed level at once to a lower score", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.13, 0);
+    assert.equal(calibration.base, 0.13);
+  });
+});
+
+describe("createJawCalibration for a person whose closed level is 0.35", () => {
+  it("reads a sudden 0.35 at the start as partly open", () => {
+    const calibration = createJawCalibration();
+    // The closed level is still 0.2, so the start is 0.3 and (0.35 - 0.3) / 0.35 = 1/7.
+    const value = calibration.update(0.35, 0);
+    assert.ok(Math.abs(value - 1 / 7) < EXACT, `value was ${value}`);
+  });
+
+  it("rises the closed level toward 0.35 at 0.02 per second, not at once", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.35, 1000);
+    assert.ok(Math.abs(calibration.base - 0.22) < EXACT, `base was ${calibration.base}`);
+  });
+
+  it("reaches the closed level 0.35 after 7.5 seconds at the rise limit", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.35, 7500);
+    assert.ok(Math.abs(calibration.base - 0.35) < EXACT, `base was ${calibration.base}`);
+  });
+
+  it("reads a closed mouth at 0.35 as closed after enough seconds", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.35, 0);
+    assert.equal(calibration.update(0.35, 10000), 0);
+  });
+
+  it("reads 0.35 as closed once the closed level has reached 0.35: the start is 0.45", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.35, 7500);
+    assert.equal(calibration.update(0.35, 0), 0);
+  });
+});
+
+describe("createJawCalibration rise limit", () => {
+  it("does not rise faster than 0.02 per second, even on a long step with a high score", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.9, 1000);
+    // 0.2 + 0.02 * 1 second = 0.22. The score is 0.9, so only the rise limit stops it.
+    assert.ok(Math.abs(calibration.base - 0.22) < EXACT, `base was ${calibration.base}`);
+  });
+
+  it("never rises above the score itself", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.21, 10000);
+    // The limit would allow 0.2 + 200 but the score is 0.21, so the closed level is 0.21.
+    assert.equal(calibration.base, 0.21);
+  });
+
+  it("does not rise when no time has passed", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.9, 0);
+    assert.equal(calibration.base, 0.2);
+  });
+
+  it("does not rise for a negative elapsed time", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.9, -1000);
+    assert.equal(calibration.base, 0.2);
+  });
+});
+
+describe("createJawCalibration start margin", () => {
+  it("keeps the start 0.1 above a closed level of 0.35", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.35, 7500);
+    // Start is 0.35 + 0.1 = 0.45, so 0.5 reads (0.5 - 0.45) / 0.35 = 1/7.
+    assert.ok(Math.abs(calibration.update(0.5, 0) - 1 / 7) < EXACT);
+  });
+});
+
+describe("createJawCalibration null and non-finite scores", () => {
+  it("returns null for a null score", () => {
+    assert.equal(createJawCalibration().update(null, 100), null);
+  });
+
+  it("returns null for a NaN score", () => {
+    assert.equal(createJawCalibration().update(NaN, 100), null);
+  });
+
+  it("returns null for an Infinity score", () => {
+    assert.equal(createJawCalibration().update(Infinity, 100), null);
+  });
+
+  it("does not change the closed level for a null score", () => {
+    const calibration = createJawCalibration();
+    calibration.update(0.13, 0);
+    calibration.update(null, 10000);
+    assert.equal(calibration.base, 0.13);
+  });
+
+  it("does not change the closed level for a NaN score, even after a long time", () => {
+    const calibration = createJawCalibration();
+    calibration.update(NaN, 10000);
+    assert.equal(calibration.base, 0.2);
   });
 });

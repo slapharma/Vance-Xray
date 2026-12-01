@@ -5,11 +5,11 @@ import { createBodyFollower } from "./body.js";
 import { createOverlay } from "./overlay.js";
 import { loadPoseTracker, readPose } from "./trackers.js";
 import { demoPose, demoPlacement, demoJaw } from "./demo.js";
-import { loadFaceTracker, faceCrop, readJaw, FACE_SIZE } from "./face.js";
-import { validateContent, conditionPicture, organPicture, EMPTY_PICTURE } from "./content.js";
+import { loadFaceTracker, faceCrop, readJawScore, createJawCalibration, FACE_SIZE } from "./face.js";
+import { validateContent, conditionPicture, organPicture, combinePictures, organsInCondition } from "./content.js";
 import { meshesForPart, PART_LABEL_POINT, ARM_PIECES } from "./config.js";
 import { videoInputs, chosenCamera, cameraConstraints, cameraGone, cameraForgotten } from "./cameras.js";
-import { renderList, markSelected, renderOrganCard, renderConditionCard, renderEmptyCard } from "./cards.js";
+import { renderList, markSelected, markRelated, cardSummary, renderOrganCard, renderConditionCard, renderEmptyCard } from "./cards.js";
 
 const el = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -137,51 +137,71 @@ async function loadView() {
   el("notice-short").textContent = content.notice.short;
   el("notice-help").textContent = content.notice.help;
   el("notice-model").textContent = content.notice.model;
-  renderList(el("organ-list"), content.organs, (id) => select({ organId: id }));
-  renderList(el("condition-list"), content.conditions, (id) => select({ conditionId: id }));
-  el("clear").addEventListener("click", () => select({}));
+  // A second click on the selected entry clears it. A condition and an organ can be selected together.
+  renderList(el("organ-list"), content.organs, (id) => select({ organId: app.organId === id ? null : id }));
+  renderList(el("condition-list"), content.conditions, (id) => select({ conditionId: app.conditionId === id ? null : id, step: 0 }));
+  el("clear").addEventListener("click", () => select({ organId: null, conditionId: null }));
   bindPointer();
-  select({});
+  select({ organId: null, conditionId: null });
   return view;
 }
 
 // ---------- selection ----------
+// A condition and an organ work together: with both selected, the picture shows the condition and keeps the organ in focus.
 function currentPicture() {
   const { content } = view;
   const condition = content.conditions.find((entry) => entry.id === app.conditionId);
-  if (condition) return conditionPicture(condition, app.step);
   const organ = content.organs.find((entry) => entry.id === app.organId);
-  return organ ? organPicture(organ) : EMPTY_PICTURE;
+  return combinePictures(condition ? conditionPicture(condition, app.step) : null, organ ? organPicture(organ) : null);
 }
 
-// next: { organId } or { conditionId, step } or {} to clear.
-function select(next) {
+// change: { organId } and/or { conditionId, step }. A key that is not in change keeps its value; null clears it.
+function select(change) {
   const { content } = view;
-  app.organId = next.organId || null;
-  app.conditionId = next.conditionId || null;
-  app.step = next.step || 0;
+  if (Object.hasOwn(change, "organId")) app.organId = change.organId || null;
+  if (Object.hasOwn(change, "conditionId")) { app.conditionId = change.conditionId || null; app.step = change.step || 0; }
+  const organ = content.organs.find((entry) => entry.id === app.organId) || null;
+  const condition = content.conditions.find((entry) => entry.id === app.conditionId) || null;
+  if (!organ) app.organId = null;
+  if (!condition) app.conditionId = null;
+
   markSelected(el("organ-list"), app.organId);
   markSelected(el("condition-list"), app.conditionId);
-  el("clear").hidden = !app.organId && !app.conditionId;
+  // The organs that the selected condition involves are marked in the organ list.
+  const related = organsInCondition(content.organs, condition);
+  markRelated(el("organ-list"), related);
+  el("organ-hint").hidden = related.length === 0;
+  el("clear").hidden = !organ && !condition;
   // A condition picture can be on the person's own camera picture. The caption on the picture says what it is.
-  el("stage-caption").hidden = !app.conditionId;
+  el("stage-caption").hidden = !condition;
 
+  // The card: its summary line is always in view (the card starts collapsed); the body holds the condition, then the organ.
+  const summary = cardSummary(organ, condition);
+  el("card-eyebrow").textContent = summary.eyebrow;
+  el("card-title").textContent = summary.title;
+  // The card body is in a closed <details> at the start, so it is not read aloud. This line says what is selected.
+  el("card-live").textContent = `${summary.eyebrow}: ${summary.title}`;
+  el("card-more").textContent = condition && condition.steps && condition.steps.length ? "Range slider and more" : "Read more";
   const card = el("card");
-  const organ = content.organs.find((entry) => entry.id === app.organId);
-  const condition = content.conditions.find((entry) => entry.id === app.conditionId);
+  const parts = [];
   if (condition) {
-    renderConditionCard(card, content, condition, {
+    const box = document.createElement("section");
+    renderConditionCard(box, content, condition, {
       step: app.step,
       onStep: (index) => { app.step = index; app.needsDraw = true; },
-      onLinked: (id) => select({ conditionId: id }),
+      onLinked: (id) => select({ conditionId: id, step: 0 }),
     });
-  } else if (organ) {
-    renderOrganCard(card, content, organ);
-  } else {
-    renderEmptyCard(card, app.mode);
+    parts.push(box);
   }
+  if (organ) {
+    const box = document.createElement("section");
+    renderOrganCard(box, content, organ);
+    parts.push(box);
+  }
+  if (parts.length) card.replaceChildren(...parts);
+  else renderEmptyCard(card, app.mode);
 
-  // Explore mode: move the camera toward the selected organ.
+  // No camera view: move the camera toward the selected organ, or to the gut for a condition.
   let goal = { target: [0, 6, 0], distance: 190 };
   if (organ) {
     const first = organ.parts[0];
@@ -325,18 +345,22 @@ if (DEBUG && !DEMO) {
 const faceCanvas = document.createElement("canvas");
 faceCanvas.width = faceCanvas.height = FACE_SIZE;
 const faceContext = faceCanvas.getContext("2d", { willReadFrequently: false });
-let faceTick = 0, faceFailures = 0;
+let faceTick = 0, faceFailures = 0, lastFaceAt = 0;
+const jawCalibration = createJawCalibration();
+const FACE_GAP_MAX_MS = 250;   // the closed level of the mouth of the person in front of the camera
 const FACE_LOAD_MS = 30000;
 const FACE_MAX_FAILURES = 5;   // in a row. Then the face tracker is switched off (the jaw stays closed) and can load again later.
 function detectFace(now) {
   if (!app.face || ++faceTick % 2) return;
   // With the hip fit the shoulders (and the head) are out of the picture: the crop would be built from guessed points.
-  if (view.follower.state.fromHips) { view.jaw = null; return; }
+  if (view.follower.state.fromHips) { view.jaw = null; lastFaceAt = 0; return; }
   const crop = view.lastPose && video.videoWidth ? faceCrop(view.lastPose.landmarks, video.videoWidth, video.videoHeight) : null;
-  if (!crop) { view.jaw = null; return; }
+  if (!crop) { view.jaw = null; lastFaceAt = 0; return; }
   try {
     faceContext.drawImage(video, crop.x, crop.y, crop.size, crop.size, 0, 0, FACE_SIZE, FACE_SIZE);
-    view.jaw = readJaw(app.face.detectForVideo(faceCanvas, now));
+    // The time since the last face reading is capped: after a pause (no face, or no person) the closed level must not jump.
+    view.jaw = jawCalibration.update(readJawScore(app.face.detectForVideo(faceCanvas, now)), lastFaceAt ? Math.min(now - lastFaceAt, FACE_GAP_MAX_MS) : 0);
+    lastFaceAt = now;
     faceFailures = 0;
   } catch (error) {
     view.jaw = null;           // a face tracker that fails must not stop the picture
@@ -431,6 +455,7 @@ async function enterExplore(reason) {
     stopCamera();
     view.lastPose = null;      // an old pose must not be drawn when the mirror starts again
     view.jaw = null;           // and an old jaw value must not open the mouth of the next person
+    jawCalibration.reset(); lastFaceAt = 0;
     view.follower.lose();
     stageEl.style.setProperty("--aspect", "1");
     showMode("explore");
@@ -498,6 +523,7 @@ async function startMirror() {
     await getView();
     if (replaced()) return;
     view.jaw = null;
+    jawCalibration.reset(); lastFaceAt = 0;   // a new start can be a new person or a new camera
     if (DEMO) {
       stageEl.style.setProperty("--aspect", "1.3333");
       showMode("mirror");

@@ -66,17 +66,18 @@
       <p id="status" class="status" role="status" aria-live="polite">Select a view to start.</p>
 
       <div class="tabs" role="tablist" aria-label="Contents">
-        <button type="button" role="tab" id="tab-organs" aria-controls="panel-organs" aria-selected="true">Organs</button>
-        <button type="button" role="tab" id="tab-conditions" aria-controls="panel-conditions" aria-selected="false" tabindex="-1">Conditions</button>
+        <button type="button" role="tab" id="tab-explore" aria-controls="panel-explore" aria-selected="true">Explore</button>
         <button type="button" role="tab" id="tab-display" aria-controls="panel-display" aria-selected="false" tabindex="-1">Display</button>
         <button type="button" role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" tabindex="-1">About</button>
       </div>
 
-      <section class="panel" id="panel-organs" role="tabpanel" aria-labelledby="tab-organs">
-        <ol class="picks" id="organ-list"></ol>
-      </section>
-      <section class="panel" id="panel-conditions" role="tabpanel" aria-labelledby="tab-conditions" hidden>
-        <ol class="picks" id="condition-list"></ol>
+      <!-- Conditions and organs work together: select a condition, then an organ to read about it inside that condition. -->
+      <section class="panel" id="panel-explore" role="tabpanel" aria-labelledby="tab-explore">
+        <h2 class="list-title" id="condition-title">Conditions on the Health Hub</h2>
+        <ol class="picks" id="condition-list" aria-labelledby="condition-title"></ol>
+        <h2 class="list-title" id="organ-title">The journey of your food <span class="list-hint" id="organ-hint" hidden>Marked: part of the condition</span></h2>
+        <ol class="picks" id="organ-list" aria-labelledby="organ-title"></ol>
+        <button class="text-button" id="clear" type="button" hidden>Clear the selection</button>
       </section>
       <section class="panel" id="panel-display" role="tabpanel" aria-labelledby="tab-display" hidden>
         <label class="check"><input type="checkbox" data-setting="labels">Organ names</label>
@@ -105,12 +106,14 @@
         <p>Anatomy models: BodyParts3D, © The Database Center for Life Science licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC Attribution 4.0 International</a>. The meshes were joined, simplified and converted for this tool.</p>
       </section>
 
-      <article class="card info" id="card" aria-live="polite">
-        <p class="eyebrow">Start here</p>
-        <h3>Follow your food from the mouth to the anus</h3>
-        <p>Start the X-ray or the no camera view. Then select an organ or a condition.</p>
-      </article>
-      <button class="text-button" id="clear" type="button" hidden>Show the full digestive system</button>
+      <!-- The information card starts collapsed, so the lists have more room. Its summary always says what is selected. -->
+      <p class="visually-hidden" id="card-live" aria-live="polite"></p>
+      <details class="card info" id="card-box">
+        <summary><span class="eyebrow" id="card-eyebrow">Start here</span><span class="card-title" id="card-title">Follow your food from the mouth to the anus</span><span class="card-more" id="card-more">Read more</span></summary>
+        <div class="card-body" id="card" aria-live="polite">
+          <p>Start the X-ray or the no camera view. Then select a condition, an organ, or both.</p>
+        </div>
+      </details>
     </div>
   </main>
 

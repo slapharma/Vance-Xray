@@ -170,15 +170,15 @@ html, body { height: 100%; overflow: hidden; }
 /* A short screen (a phone turned sideways, or a zoomed page): the side column scrolls, the page does not. */
 @media (max-height: 560px) {
   .stage { width: min(100%, calc((100dvh - 110px) * var(--aspect))); }
-  .panel { max-height: 40dvh; }
-  .side > .card.info { flex: none; overflow: visible; }
+  .panel { flex: none; max-height: none; }
+  .side > .card.info { max-height: none; overflow: visible; }
 }
 .status {
   flex: none; margin: 0; padding: 6px 12px; min-height: 40px; background: var(--white); border: 1px solid var(--line);
   border-left: 4px solid var(--muted); border-radius: 10px; font-size: 13.5px; line-height: 1.4; font-weight: 500;
   max-height: 4.6em; overflow: auto;
 }
-.tabs { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 4px; background: var(--wash); border-radius: 12px; }
+.tabs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--wash); border-radius: 12px; }
 .tabs button {
   min-height: 40px; padding: 4px 6px; border: 0; border-radius: 9px; background: transparent; color: var(--teal-ink);
   font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 180ms ease, color 180ms ease;
@@ -186,8 +186,26 @@ html, body { height: 100%; overflow: hidden; }
 .tabs button:hover { background: var(--teal-pale); }
 .tabs button[aria-selected="true"] { background: var(--teal); color: var(--white); }
 /* The tab panel has its own scroll, so a long list does not push the card off the screen. */
-.panel { flex: none; max-height: 34dvh; overflow: auto; padding: 8px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); }
-.side > .card.info { flex: 1 1 auto; min-height: 120px; overflow: auto; }
+.panel { flex: 1 1 auto; min-height: 140px; overflow: auto; padding: 8px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); }
+.list-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 4px 2px 6px; font-size: 14px; }
+.list-title:not(:first-child) { margin-top: 12px; }
+.list-hint { font-family: var(--body); font-size: 12px; font-weight: 500; color: var(--purple); }
+/* The information card starts collapsed: only its summary line shows, so the lists have the room. Open, it scrolls inside. */
+.side > .card.info { flex: none; max-height: 48%; overflow: auto; padding: 0; }
+.card.info > summary {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 10px; padding: 10px 14px; cursor: pointer; list-style: none;
+  position: sticky; top: 0; z-index: 1; background: var(--white);   /* the summary (with Close) stays in view when the open card scrolls */
+}
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.card.info > summary::-webkit-details-marker { display: none; }
+.card.info > summary .eyebrow { grid-column: 1; }
+.card.info > summary .card-title { grid-column: 1; font-family: var(--heading); font-size: 15.5px; font-weight: 600; color: var(--teal-heading); line-height: 1.3; }
+.card.info > summary .card-more { grid-column: 2; grid-row: 1 / span 2; font-family: var(--body); font-size: 13px; font-weight: 600; color: var(--teal-ink); white-space: nowrap; }
+.card.info > summary .card-more::after { content: " \25BE"; }
+.card.info[open] > summary .card-more { font-size: 0; }
+.card.info[open] > summary .card-more::after { content: "Close \25B4"; font-size: 13px; }
+.card-body { padding: 0 14px 12px; }
+.card-body > section + section { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .status[data-tone="ok"] { border-left-color: var(--ok); }
 .status[data-tone="bad"] { border-left-color: var(--bad); }
 
@@ -208,6 +226,9 @@ details[open] > summary { margin-bottom: 10px; }
 }
 .pick:hover { border-color: var(--teal); background: var(--page); }
 .pick.on { border-color: var(--teal); background: var(--wash); font-weight: 600; color: var(--teal-ink); }
+/* An organ that the selected condition involves. */
+.pick.related { border-color: var(--purple); box-shadow: inset 3px 0 0 var(--purple); }
+.pick.related .pick-number { background: var(--purple-tint); color: var(--purple); }
 .pick-number {
   flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
   background: var(--wash); color: var(--teal-ink); font-family: var(--heading); font-size: 13px; font-weight: 600;
@@ -264,7 +285,7 @@ input[type="range"] { accent-color: var(--teal); cursor: pointer; }
   .stage { width: min(100%, calc(38dvh * var(--aspect))); }
   .side { overflow: auto; }
   .panel { max-height: none; flex: none; }
-  .side > .card.info { flex: none; overflow: visible; }
+  .side > .card.info { max-height: none; overflow: visible; }
   .app { padding: 8px 10px 6px; gap: 6px; }
   h1 { font-size: 22px; }
   .eyebrow { display: none; }

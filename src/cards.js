@@ -48,6 +48,18 @@ export function renderList(listEl, entries, onSelect) {
   });
 }
 
+// Marks the entries whose id is in ids (for example the organs that the selected condition involves).
+export function markRelated(listEl, ids) {
+  const related = new Set(ids || []);
+  for (const button of listEl.querySelectorAll(".pick")) {
+    const on = related.has(button.dataset.id);
+    button.classList.toggle("related", on);
+    // The mark is a colour, so it also has a text for screen readers and a tooltip.
+    if (on) { button.setAttribute("aria-description", "Part of the selected condition"); button.title = "Part of the selected condition"; }
+    else { button.removeAttribute("aria-description"); button.removeAttribute("title"); }
+  }
+}
+
 export function markSelected(listEl, id) {
   for (const button of listEl.querySelectorAll(".pick")) {
     const on = button.dataset.id === id;
@@ -120,12 +132,18 @@ export function renderConditionCard(cardEl, content, condition, options) {
   cardEl.replaceChildren(...nodes);
 }
 
+// The summary line of the card (always in view, also when the card is collapsed) says what is selected.
+export function cardSummary(organ, condition) {
+  if (condition && organ) return { eyebrow: "Condition and organ", title: `${condition.name}: ${organ.name}` };
+  if (condition) return { eyebrow: "Condition", title: condition.name };
+  if (organ) return { eyebrow: "Organ", title: organ.name };
+  return { eyebrow: "Start here", title: "Follow your food from the mouth to the anus" };
+}
+
 export function renderEmptyCard(cardEl, mode) {
   cardEl.replaceChildren(
-    make("p", "eyebrow", "Start here"),
-    make("h3", "", "Follow your food from the mouth to the anus"),
     make("p", "", mode === "mirror"
-      ? "Select an organ in the list, or touch an organ in the picture, to see what it does. Select a condition to see which part of the gut it involves."
-      : "Drag the model to turn it. Select an organ in the list, or touch an organ in the picture, to see what it does. Select a condition to see which part of the gut it involves."),
+      ? "Select a condition to see which part of the gut it involves. Select an organ in the list, or touch an organ in the picture, to see what it does. You can select one of each: the organ is then shown inside the condition."
+      : "Drag the model to turn it. Select a condition to see which part of the gut it involves. Select an organ in the list, or touch an organ in the picture, to see what it does. You can select one of each: the organ is then shown inside the condition."),
   );
 }
