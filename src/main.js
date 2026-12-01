@@ -31,6 +31,26 @@ let view = null;               // { content, meta, stage, overlay, follower, ...
 function setStatus(text, tone = "") {
   if (statusEl.textContent !== text) statusEl.textContent = text;
   statusEl.dataset.tone = tone;
+  // While the boot-up screen is shown, it shows the same step text (the status line is the one that is read aloud).
+  const bootStep = el("boot-step");
+  if (!el("boot").hidden && bootStep.textContent !== text) bootStep.textContent = text;
+}
+
+// The boot-up screen: from "Start the X-ray" until the picture is ready. It stays for at least BOOT_MIN_MS, so that it
+// does not flash for a start that is very fast.
+const BOOT_MIN_MS = 900;
+let bootShownAt = 0, bootTimer = 0;
+function showBoot(on) {
+  const boot = el("boot");
+  clearTimeout(bootTimer);
+  if (on) {
+    if (boot.hidden) bootShownAt = performance.now();
+    boot.hidden = false;
+    el("welcome").hidden = true;
+    return;
+  }
+  if (boot.hidden) return;
+  bootTimer = setTimeout(() => { boot.hidden = true; }, Math.max(0, BOOT_MIN_MS - (performance.now() - bootShownAt)));
 }
 
 // ---------- display settings ----------
@@ -268,6 +288,39 @@ function drawExplore() {
   overlay.draw({ stage, focus: picture.focus, showLabels: settings.state.labels, posePoints: null });
 }
 
+// ?debug only: a log of the tracker points and the fit, one row for each camera picture, that the user can save as a file
+// and send for a diagnosis. It holds numbers only (no picture). It is made in the page and saved by the user; nothing is sent.
+const LOG = DEBUG ? [] : null;
+const LOG_LIMIT = 4000;
+const LOG_POINTS = [0, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28];   // nose, ears, mouth, shoulders, elbows, wrists, hand points, hips, knees, ankles
+const round3 = (value) => Math.round(value * 1000) / 1000;
+function logRow(now, pose, state) {
+  const points = pose && pose.landmarks ? LOG_POINTS.map((index) => {
+    const p = pose.landmarks[index];
+    return p ? [round3(p.x), round3(p.y), round3(p.visibility ?? 0)] : null;
+  }) : null;
+  return {
+    t: Math.round(now), points,
+    fit: { found: state.found, fromHips: state.fromHips, usedHips: state.usedHips, sx: round3(state.sx), sy: round3(state.sy),
+      ratio: round3(state.ratio), yaw: round3(state.yaw), roll: round3(state.headRoll), jaw: round3(state.jaw), hipScale: round3(state.hipScale),
+      limbs: Object.values(state.arms).filter(Boolean).length },
+  };
+}
+function saveLog() {
+  const blob = new Blob([JSON.stringify({ points: LOG_POINTS, stage: view ? view.stage.size : null, rows: LOG })], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "gut-xray-tracking-log.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
+if (DEBUG && !DEMO) {
+  const button = document.createElement("button");
+  button.type = "button"; button.className = "text-button"; button.textContent = "Save the tracking log (numbers only)";
+  button.addEventListener("click", saveLog);
+  statusEl.after(button);
+}
+
 // The face tracker runs on every second camera picture, on a crop around the face. It sets view.jaw (0 to 1, or null).
 const faceCanvas = document.createElement("canvas");
 faceCanvas.width = faceCanvas.height = FACE_SIZE;
@@ -277,6 +330,8 @@ const FACE_LOAD_MS = 30000;
 const FACE_MAX_FAILURES = 5;   // in a row. Then the face tracker is switched off (the jaw stays closed) and can load again later.
 function detectFace(now) {
   if (!app.face || ++faceTick % 2) return;
+  // With the hip fit the shoulders (and the head) are out of the picture: the crop would be built from guessed points.
+  if (view.follower.state.fromHips) { view.jaw = null; return; }
   const crop = view.lastPose && video.videoWidth ? faceCrop(view.lastPose.landmarks, video.videoWidth, video.videoHeight) : null;
   if (!crop) { view.jaw = null; return; }
   try {
@@ -313,7 +368,9 @@ function frame() {
     if (!app.tracker || video.readyState < 2) return;
     // The trackers run only for a new camera picture. The model is drawn at every screen refresh: with no new
     // picture, the follower moves on toward the last tracked pose, so the motion stays smooth between the pictures.
+    let newPicture = false;
     if (video.currentTime !== view.lastVideoTime) {
+      newPicture = true;
       view.lastVideoTime = video.currentTime;
       view.lastPose = readPose(app.tracker.detectForVideo(video, now));
       detectFace(now);
@@ -326,9 +383,11 @@ function frame() {
     if (DEBUG && state.found) {
       const pieces = Object.values(state.arms).filter(Boolean).length;
       numbers = ` [width ${state.sx.toFixed(2)} px/cm, height ${state.sy.toFixed(2)} px/cm, proportion ${state.ratio.toFixed(2)}, `
-        + `turn ${Math.round(state.yaw * 57.3)} deg, limb pieces tracked ${pieces} of 8]`;
+        + `turn ${Math.round(state.yaw * 57.3)} deg, limb pieces tracked ${pieces} of 8, hip fit ${state.fromHips ? "on" : "off"}]`;
     }
+    if (LOG && newPicture && LOG.length < LOG_LIMIT) LOG.push(logRow(now, view.lastPose, state));
     if (!state.found) setStatus("No person found. Stand back so that the camera can see your shoulders and your hips.", "bad");
+    else if (state.fromHips) setStatus("Tracking your hips. Your shoulders are out of the picture. Stand back to show the whole body." + numbers, "ok");
     else if (!state.usedHips) setStatus("Tracking your shoulders. Stand back to show your hips for a better fit." + numbers, "ok");
     else setStatus("Tracking your body." + numbers, "ok");
   } catch (error) {
@@ -347,6 +406,7 @@ function showMode(mode) {
   app.mode = mode;
   stageEl.dataset.mode = mode;
   el("welcome").hidden = true;
+  showBoot(false);
   for (const button of document.querySelectorAll(".modes [data-mode]")) {
     const on = button.dataset.mode === mode;
     button.classList.toggle("on", on);
@@ -377,6 +437,10 @@ async function enterExplore(reason) {
     setStatus(reason || "No camera view. Drag to turn the model. No camera is in use.", reason ? "bad" : "ok");
   } catch (error) {
     setStatus("Could not load the model: " + (error && error.message ? error.message : error), "bad");
+    // No view could be shown: take the boot screen away and let the user try again from the welcome screen.
+    showBoot(false);
+    if (app.mode === null) el("welcome").hidden = false;
+    for (const button of document.querySelectorAll(MIRROR_BUTTONS)) button.disabled = false;
   }
 }
 
@@ -428,6 +492,7 @@ async function startMirror() {
   const replaced = () => token !== startToken;
   for (const button of document.querySelectorAll(MIRROR_BUTTONS)) button.disabled = true;
   let step = "model";
+  showBoot(true);
   try {
     setStatus("Loading the model…");
     await getView();
@@ -481,7 +546,11 @@ async function startMirror() {
     else await enterExplore(why);
   } finally {
     // A start that was replaced leaves the buttons to the newer start. Otherwise a click could open a third camera request.
-    if (!replaced()) for (const button of document.querySelectorAll(MIRROR_BUTTONS)) button.disabled = false;
+    if (!replaced()) {
+      for (const button of document.querySelectorAll(MIRROR_BUTTONS)) button.disabled = false;
+      showBoot(false);
+      if (app.mode === null) el("welcome").hidden = false;   // the start failed before any view was shown: the user can try again
+    }
     refreshCameras();          // the drop-down shows the camera that is really open
   }
 }

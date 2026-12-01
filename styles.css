@@ -126,6 +126,45 @@ html, body { height: 100%; overflow: hidden; }
 .secondary { border: 1px solid #78bfbf; background: transparent; color: #e8fbfb; }
 .secondary:hover { background: rgba(120, 191, 191, 0.18); }
 
+/* ---------- boot-up screen: shown from "Start the X-ray" until the picture is ready ---------- */
+.boot {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 24px; text-align: center; color: #e8fbfb;
+  background: radial-gradient(ellipse at 50% 40%, #12303a, #05090d 78%);
+}
+.boot-glyph { position: relative; width: 132px; height: 164px; overflow: hidden; color: #6fd3d3; filter: drop-shadow(0 0 10px rgba(77, 230, 230, 0.35)); }
+.boot-glyph svg { display: block; margin: 8px 6px; animation: boot-glow 2.4s ease-in-out infinite; }
+/* The scan line moves down and up over the glyph, like an X-ray sweep. */
+.boot-glyph::after {
+  content: ""; position: absolute; left: 0; right: 0; top: -36px; height: 36px;
+  background: linear-gradient(to bottom, transparent, rgba(120, 255, 255, 0.55), transparent);
+  animation: boot-scan 1.9s ease-in-out infinite alternate;
+}
+.boot-label {
+  display: inline-flex; align-items: center; gap: 10px; margin: 6px 0 0; padding: 9px 20px; border-radius: 999px;
+  border: 1px solid rgba(120, 191, 191, 0.55); background: rgba(8, 40, 48, 0.8); box-shadow: 0 0 24px rgba(0, 160, 160, 0.25);
+  font-family: var(--heading); font-size: 15px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #e8fbfb;
+}
+.boot-dot { width: 10px; height: 10px; border-radius: 50%; background: #4de6e6; box-shadow: 0 0 10px #4de6e6; animation: boot-pulse 1.2s ease-in-out infinite; }
+.boot-ellipsis { display: inline-flex; width: 1.4em; margin-left: -4px; letter-spacing: 0; }
+.boot-ellipsis i { font-style: normal; animation: boot-blink 1.2s infinite both; }
+.boot-ellipsis i:nth-child(2) { animation-delay: 0.2s; }
+.boot-ellipsis i:nth-child(3) { animation-delay: 0.4s; }
+.boot-step { margin: 0; min-height: 1.5em; max-width: 44ch; font-size: 14px; color: #9cc4c4; }
+.boot-bar { width: 190px; height: 4px; border-radius: 999px; background: rgba(120, 191, 191, 0.22); overflow: hidden; }
+.boot-bar span { display: block; width: 40%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #008080, #4de6e6); animation: boot-slide 1.4s ease-in-out infinite; }
+@keyframes boot-scan { from { top: -36px; } to { top: 100%; } }
+@keyframes boot-glow { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+@keyframes boot-pulse { 0%, 100% { transform: scale(0.8); opacity: 0.7; } 50% { transform: scale(1.15); opacity: 1; } }
+@keyframes boot-blink { 0%, 80%, 100% { opacity: 0.15; } 40% { opacity: 1; } }
+@keyframes boot-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) {
+  .boot *, .boot-glyph::after { animation: none !important; }
+  .boot-glyph::after { top: 40%; }
+  .boot-ellipsis i { opacity: 1; }
+  .boot-bar span { width: 100%; }
+}
+
 /* ---------- side ---------- */
 .side { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: auto; }
 /* A short screen (a phone turned sideways, or a zoomed page): the side column scrolls, the page does not. */

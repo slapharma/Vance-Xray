@@ -10,7 +10,8 @@ const FIT_TIME_FAST = 40;     // ms, when the fit is FIT_FAST_CM or more away
 const FIT_STILL_CM = 0.4;
 const FIT_FAST_CM = 3;
 const YAW_TIME = 260;      // the turn comes from the tracker's depth estimate, which is noisy, so it is smoothed more
-const YAW_KNEE = 0.16;     // rad (about 9 degrees). A smaller turn is made smaller still; a larger turn is used as it is.
+const YAW_MAX_RATE = 4;    // rad/s. The model does not turn faster than this (about 230 degrees a second).
+const YAW_KNEE = 0.16;    // rad (about 9 degrees). A smaller turn is made smaller still; a larger turn is used as it is.
 const RATIO_TIME = 250;    // the height scale moves to a new hip measurement over this time, so it does not step
 const RATIO_LIMITS = [0.7, 1.4];
 const HEAD_TIME = 110;     // ms. The head tilt comes from two close points, so it is smoothed more than the trunk.
@@ -26,6 +27,14 @@ const MAX_ROLL = Math.PI / 3;   // a shoulder line that is tilted more than this
 const SHOULDER_RULE = { visibility: 0.3, margin: 0.05 };
 const HIP_START = { visibility: Math.max(HIP_VISIBILITY, 0.5), margin: -0.03 };
 const HIP_KEEP = { visibility: HIP_VISIBILITY, margin: 0.05 };
+// A person who stands close to the camera has the shoulders above the picture and the hips in it. Then the hips give the
+// fit (see shouldersFromHips). The way back to the shoulder fit needs shoulders that are clearly in the picture,
+// so the fit does not flicker between the two when the shoulders are at the top edge.
+const SHOULDER_RETURN = { visibility: 0.5, margin: -0.02 };
+const NOSE_RULE = { visibility: 0.5, margin: 0 };
+const HIPS_BELOW_HEAD = 0.15;     // of the picture height: the hips must be at least this far below the nose to give a fit
+const HIPSCALE_TIME = 600;       // ms. How fast the hip-to-shoulder width proportion of this person is learned.
+const HIPSCALE_LIMITS = [0.6, 2.2];
 const ARM_START = { visibility: 0.4, margin: 0 };
 const ARM_KEEP = { visibility: 0.2, margin: 0.05 };
 const ARM_HOLD = 350;      // ms. An arm that the tracker lost stays in its last pose for this time, then goes to its rest place.
@@ -60,6 +69,8 @@ export function createBodyFollower(anchors) {
     headRoll: 0,           // rad. The skull tilts by this angle about the top of the spine, in the picture plane.
     jaw: 0,                // 0 (closed) to 1 (wide open), from the face tracker. See setJaw.
     usedHips: false,
+    fromHips: false,       // true while the shoulders are out of the picture and the hips give the fit
+    hipScale: 1,           // width scale from the shoulders / width scale from the hips, for this person (learned when both are in view)
     // Each arm piece: { a, b, tx, ty } (model cm, not turned -> picture pixels, a similarity), or null when that arm is not tracked.
     // The name "arms" stays, but it holds the pieces of all four limbs (arms and legs).
     arms: Object.fromEntries(ARM_PIECES.map((piece) => [piece, null])),
@@ -75,6 +86,26 @@ export function createBodyFollower(anchors) {
     { x: anchors.shoulderL[0], z: -anchors.shoulderL[2] },
     { x: anchors.shoulderR[0], z: -anchors.shoulderR[2] });
 
+  // The same for the hips (the tracker's 3D result gives the turn from the hips when the shoulders are not in view).
+  const restYawHip = anchors.hipL && anchors.hipR
+    ? bodyYaw({ x: anchors.hipL[0], z: -anchors.hipL[2] }, { x: anchors.hipR[0], z: -anchors.hipR[2] }) : 0;
+  let hipCalibrated = false;    // has hipScale been measured for this person?
+
+  // Both hips as picture points [left, right], or null when they are not usable (not in the picture, not sure, or reversed).
+  function hipsInPicture(landmarks, toPixels, keep) {
+    const l = landmarks[POSE.hipL], r = landmarks[POSE.hipR];
+    const rule = keep ? HIP_KEEP : HIP_START;
+    if (!usable(l, rule) || !usable(r, rule)) return null;
+    const pl = toPixels(l), pr = toPixels(r);
+    const across = pl[0] - pr[0], tilt = pl[1] - pr[1];
+    if (!(across > 0) || Math.abs(Math.atan2(tilt, across)) > MAX_ROLL) return null;
+    // The tracker also guesses hips for a person at a desk. Real hips are well below the head: with a nose in view,
+    // hips that are not clearly below it are not used.
+    const nose = landmarks[POSE.nose];
+    if (usable(nose, NOSE_RULE) && (l.y + r.y) / 2 < nose.y + HIPS_BELOW_HEAD) return null;
+    return [pl, pr];
+  }
+
   // Moves an arm piece toward a new fit. snap: no smoothing (first frame, or the piece changed what it follows).
   function setArm(piece, next, k, snap) {
     const now = state.arms[piece];
@@ -88,21 +119,38 @@ export function createBodyFollower(anchors) {
   // Returns true when the trunk was found in this frame. When it returns false, the state did not change.
   function follow(landmarks, world, elapsedMs, width, height) {
     if (!landmarks) return false;
-    const left = landmarks[POSE.shoulderL], right = landmarks[POSE.shoulderR];
-    if (!usable(left, SHOULDER_RULE) || !usable(right, SHOULDER_RULE)) return false;
-    const toPixels = (landmark) => [landmark.x * width, (1 - landmark.y) * height];
-    const seenL = toPixels(left), seenR = toPixels(right);
-    // In the picture (not mirrored) the person's left shoulder is on the right. If it is not, the person faces
-    // away or the tracker exchanged the two sides. A fit from that would draw the model upside down.
-    const across = seenL[0] - seenR[0], tilt = seenL[1] - seenR[1];
-    if (!(across > 0) || Math.abs(Math.atan2(tilt, across)) > MAX_ROLL) return false;
     const first = !state.found;
+    const toPixels = (landmark) => [landmark.x * width, (1 - landmark.y) * height];
+    const left = landmarks[POSE.shoulderL], right = landmarks[POSE.shoulderR];
+    const shoulderRule = !first && state.fromHips ? SHOULDER_RETURN : SHOULDER_RULE;
+    const shouldersSeen = usable(left, shoulderRule) && usable(right, shoulderRule);
+    let seenL = null, seenR = null, hipPair = null;
+    if (shouldersSeen) {
+      seenL = toPixels(left); seenR = toPixels(right);
+      // In the picture (not mirrored) the person's left shoulder is on the right. If it is not, the person faces
+      // away or the tracker exchanged the two sides. A fit from that would draw the model upside down.
+      const across = seenL[0] - seenR[0], tilt = seenL[1] - seenR[1];
+      if (!(across > 0) || Math.abs(Math.atan2(tilt, across)) > MAX_ROLL) return false;
+    } else {
+      // No shoulders (a person who stands close to the camera): the hips can give the fit.
+      hipPair = hipsInPicture(landmarks, toPixels, !first && state.fromHips);
+      if (!hipPair) return false;
+    }
+    const fromHips = !shouldersSeen;
 
     let seenYaw = 0;
-    if (world && world[POSE.shoulderL] && world[POSE.shoulderR]) {
+    if (fromHips) {
+      if (world && world[POSE.hipL] && world[POSE.hipR]) {
+        seenYaw = quietSmallAngle(bodyYaw(world[POSE.hipL], world[POSE.hipR]) - restYawHip, YAW_KNEE);
+      }
+    } else if (world && world[POSE.shoulderL] && world[POSE.shoulderR]) {
       seenYaw = quietSmallAngle(bodyYaw(world[POSE.shoulderL], world[POSE.shoulderR]) - restYaw, YAW_KNEE);
     }
-    const yaw = first ? seenYaw : state.yaw + (seenYaw - state.yaw) * blendFactor(elapsedMs, YAW_TIME);
+    // The turn comes from the tracker's depth estimate. A guessed point (a shoulder at the edge of the picture) can give a
+    // wild value for one picture. A body cannot turn faster than YAW_MAX_RATE, so a jump is cut to that rate and does not flip the model.
+    const yawStep = (seenYaw - state.yaw) * blendFactor(elapsedMs, YAW_TIME);
+    const yawLimit = YAW_MAX_RATE * Math.max(0, elapsedMs) / 1000;
+    const yaw = first ? seenYaw : state.yaw + clamp(yawStep, -yawLimit, yawLimit);
 
     const hipL = landmarks[POSE.hipL], hipR = landmarks[POSE.hipR];
     // A person at a desk often has no hips in the picture. Then the shoulders give the fit,
@@ -114,6 +162,30 @@ export function createBodyFollower(anchors) {
       shoulderL: turnedXY(anchors.shoulderL, yaw), shoulderR: turnedXY(anchors.shoulderR, yaw),
       hipMid: [(modelHipL[0] + modelHipR[0]) / 2, (modelHipL[1] + modelHipR[1]) / 2],
     };
+    const modelHipSpan = modelHipL[0] - modelHipR[0];
+    let hipScale = state.hipScale, calibrated = hipCalibrated;
+    if (fromHips) {
+      // The shoulders are not in the picture. Put them where the hips say they are: the model's shoulders, moved with
+      // the hip fit (the hips fix the position, the rotation and the width scale; the proportion keeps the height scale).
+      const [pl, pr] = hipPair;
+      const dx = pl[0] - pr[0], dy = pl[1] - pr[1], span = Math.hypot(dx, dy);
+      if (!(modelHipSpan > 1e-6) || !(span > 1e-6)) return false;
+      const rawSx = span / modelHipSpan;
+      // The hips are narrower than the shoulders by a proportion that is different for each person. It is learned when both
+      // are in view. If the shoulders went out of the picture before that, the size stays as it was just before.
+      // (Not when the last fit was itself a hip fit: then state.sx came from the hips and says nothing about the shoulders.)
+      if (!calibrated && !first && !state.fromHips) { hipScale = clamp(state.sx / rawSx, HIPSCALE_LIMITS[0], HIPSCALE_LIMITS[1]); calibrated = true; }
+      const sxHip = rawSx * hipScale, syHip = sxHip * state.ratio;
+      // The model's own hip line is not exactly level (the joints are 0.07 cm apart in height), so its tilt is taken off.
+      const turnHip = Math.atan2(dy, dx) - Math.atan2(modelHipL[1] - modelHipR[1], modelHipSpan);
+      const ex = [Math.cos(turnHip), Math.sin(turnHip)], ey = [-ex[1], ex[0]];
+      const hipMid = [(pl[0] + pr[0]) / 2, (pl[1] + pr[1]) / 2];
+      const place = (m) => {
+        const rx = m[0] - model.hipMid[0], ry = m[1] - model.hipMid[1];
+        return [hipMid[0] + ex[0] * sxHip * rx + ey[0] * syHip * ry, hipMid[1] + ex[1] * sxHip * rx + ey[1] * syHip * ry];
+      };
+      seenL = place(model.shoulderL); seenR = place(model.shoulderR);
+    }
     const seenHipMid = hipsSeen ? toPixels({ x: (hipL.x + hipR.x) / 2, y: (hipL.y + hipR.y) / 2 }) : null;
     // First solve: what do the hips say about the height scale?
     const measured = solveTrunkFit(model, { shoulderL: seenL, shoulderR: seenR, hipMid: seenHipMid }, state.ratio, RATIO_LIMITS);
@@ -128,7 +200,20 @@ export function createBodyFollower(anchors) {
     const solved = solveTrunkFit(model, { shoulderL: seenL, shoulderR: seenR, hipMid: null }, ratio);
     if (!solved || !AFFINE_KEYS.every((key) => Number.isFinite(solved[key]))) return false;
 
+    // With the shoulders and the hips both in view, learn how wide this person's hips are compared with the shoulders.
+    if (!fromHips && hipsSeen && modelHipSpan > 1e-6) {
+      const span = Math.hypot((hipL.x - hipR.x) * width, (hipL.y - hipR.y) * height);
+      if (span > 1e-6) {
+        const want = clamp(solved.sx / (span / modelHipSpan), HIPSCALE_LIMITS[0], HIPSCALE_LIMITS[1]);
+        hipScale = calibrated ? hipScale + (want - hipScale) * blendFactor(elapsedMs, HIPSCALE_TIME) : want;
+        calibrated = true;
+      }
+    }
+
     // The solve was good: now change the state.
+    state.fromHips = fromHips;
+    state.hipScale = hipScale;
+    hipCalibrated = calibrated;
     state.yaw = yaw;
     state.usedHips = measured.usedHips;
     state.ratio = ratio;
@@ -171,7 +256,8 @@ export function createBodyFollower(anchors) {
       const mShoulder = xy(anchors[limb.rootAnchor]), mElbow = xy(anchors[limb.midAnchor]), mWrist = xy(anchors[limb.endAnchor]);
       // The shoulders are in view (the trunk was found). A hip is a tracked point like the others: it can be missing.
       const rootSeen = !isLeg(limb) || usable(root, !first && memory.elbow ? HIP_KEEP : HIP_START);
-      const shoulder = rootSeen ? toPixels(root) : null;
+      // An arm is rooted at the shoulder. With the hip fit, the shoulder is the one that was put there by the hips.
+      const shoulder = !isLeg(limb) && fromHips ? (limb.side === "L" ? seenL : seenR) : rootSeen ? toPixels(root) : null;
       const elbowSeen = rootSeen && usable(elbow, !first && memory.elbow ? ARM_KEEP : ARM_START);
       const wristSeen = elbowSeen && usable(wrist, !first && memory.wrist ? ARM_KEEP : ARM_START);
 
@@ -224,6 +310,9 @@ export function createBodyFollower(anchors) {
   function lose() {
     state.headRoll = 0;
     state.jaw = 0;
+    state.fromHips = false;
+    state.hipScale = 1;        // the next person has other proportions
+    hipCalibrated = false;
     state.found = false;
     state.usedHips = false;
     state.ratio = 1;       // the next person can have a different trunk proportion

@@ -178,25 +178,31 @@ describe("createBodyFollower hip fallback", () => {
 });
 
 describe("createBodyFollower rejects frames without usable shoulders", () => {
-  it("returns false and does not set found when the left shoulder is missing", () => {
+  it("returns false and does not set found when the left shoulder is missing and the hips are not usable", () => {
     const { landmarks, world } = demoPose(T, ANCHORS, W, H);
     landmarks[POSE.shoulderL] = undefined;
+    landmarks[POSE.hipL].visibility = 0;
+    landmarks[POSE.hipR].visibility = 0;
     const body = createBodyFollower(ANCHORS);
     assert.equal(body.follow(landmarks, world, 0, W, H), false);
     assert.equal(body.state.found, false);
   });
 
-  it("returns false and does not set found when the right shoulder has low visibility", () => {
+  it("returns false and does not set found when the right shoulder has low visibility and the hips are not usable", () => {
     const { landmarks, world } = demoPose(T, ANCHORS, W, H);
     landmarks[POSE.shoulderR].visibility = 0.1;
+    landmarks[POSE.hipL].visibility = 0;
+    landmarks[POSE.hipR].visibility = 0;
     const body = createBodyFollower(ANCHORS);
     assert.equal(body.follow(landmarks, world, 0, W, H), false);
     assert.equal(body.state.found, false);
   });
 
-  it("returns false when a shoulder has no finite coordinates", () => {
+  it("returns false when a shoulder has no finite coordinates and the hips are not usable", () => {
     const { landmarks, world } = demoPose(T, ANCHORS, W, H);
     landmarks[POSE.shoulderL].x = NaN;
+    landmarks[POSE.hipL].visibility = 0;
+    landmarks[POSE.hipR].visibility = 0;
     const body = createBodyFollower(ANCHORS);
     assert.equal(body.follow(landmarks, world, 0, W, H), false);
     assert.equal(body.state.found, false);
@@ -211,14 +217,15 @@ describe("createBodyFollower rejects frames without usable shoulders", () => {
 });
 
 describe("createBodyFollower smoothing", () => {
-  // Frame 1 is the demo at t = 0. Frame 2 is the demo at t = 4 * PI, where the body is facing the camera,
-  // so the yaw does not lag behind the target.
+  // Frame 1 is the demo at t = 0. Frame 2 is the demo at t = 2 * PI, where the body is facing the camera (the yaw is 0),
+  // so the yaw does not lag behind the target. At 2 * PI the shoulders are in view; 4 * PI is in the close phase (9 s to 14 s),
+  // where the hips give the fit.
   function followTwoFrames(elapsedMs) {
     const body = createBodyFollower(ANCHORS);
     const first = demoPose(0, ANCHORS, W, H);
     body.follow(first.landmarks, first.world, 0, W, H);
     const before = { ...body.state.fit };
-    const second = demoPose(4 * Math.PI, ANCHORS, W, H);
+    const second = demoPose(2 * Math.PI, ANCHORS, W, H);
     body.follow(second.landmarks, second.world, elapsedMs, W, H);
     // The same second frame followed from nothing: the fit that the smoothing moves toward.
     const reference = createBodyFollower(ANCHORS);
@@ -283,7 +290,7 @@ describe("createBodyFollower smoothing", () => {
     const first = demoPose(0, ANCHORS, W, H);
     body.follow(first.landmarks, first.world, 0, W, H);
     body.lose();
-    const second = demoPose(4 * Math.PI, ANCHORS, W, H);
+    const second = demoPose(2 * Math.PI, ANCHORS, W, H);
     body.follow(second.landmarks, second.world, 0, W, H);
     const [x, y] = onPicture(body.state, ANCHORS.shoulderL);
     const [wantX, wantY] = tracked(second.landmarks[POSE.shoulderL]);
@@ -476,6 +483,138 @@ describe("createBodyFollower turn of the body", () => {
     const body = createBodyFollower(ANCHORS);
     body.follow(landmarks, world, 0, W, H);
     assert.ok(Math.abs(body.state.yaw - placed) < 1e-9, `yaw was ${body.state.yaw}, placed ${placed}`);
+  });
+});
+
+describe("createBodyFollower limits how fast the turn moves", () => {
+  // The turn moves at most YAW_MAX_RATE (4 rad/s) times the frame time. The tracker's turn is set with the world shoulder
+  // points: a pair 0.3 m apart with a depth difference of 0.3 * tan(turn). The follower takes the model's own rest turn
+  // (about 0.008 rad) off that, so the turn it holds is always about 0.008 rad less than the tracker's turn.
+  const FRAME_MS = 33;
+  const RATE_STEP = 4 * FRAME_MS / 1000;   // 0.132 rad: the most the turn can move in one 33 ms frame
+  const frameWithTurn = (turn) => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    world[POSE.shoulderL] = { x: 0.15, y: 0, z: 0.15 * Math.tan(turn), visibility: 1 };
+    world[POSE.shoulderR] = { x: -0.15, y: 0, z: -0.15 * Math.tan(turn), visibility: 1 };
+    return { landmarks, world };
+  };
+  // The turn that the follower holds on its first frame for this tracker turn (the first frame snaps).
+  const trackedTurn = (turn) => {
+    const body = createBodyFollower(ANCHORS);
+    const { landmarks, world } = frameWithTurn(turn);
+    body.follow(landmarks, world, 0, W, H);
+    return body.state.yaw;
+  };
+
+  it("snaps to the tracked turn on the first frame, even when it is far past the rate limit", () => {
+    const body = createBodyFollower(ANCHORS);
+    const { landmarks, world } = frameWithTurn(-1.0);
+
+    body.follow(landmarks, world, 0, W, H);
+
+    assert.ok(Math.abs(body.state.yaw - trackedTurn(-1.0)) < EXACT, `turn was ${body.state.yaw}`);
+  });
+
+  it("moves the turn toward the new side by 0.132 rad or less in one 33 ms frame when the tracker flips from -1.0 to +1.0", () => {
+    const body = createBodyFollower(ANCHORS);
+    const before = frameWithTurn(-1.0);
+    body.follow(before.landmarks, before.world, 0, W, H);
+    const turnBefore = body.state.yaw;
+
+    const flip = frameWithTurn(1.0);
+    body.follow(flip.landmarks, flip.world, FRAME_MS, W, H);
+
+    const moved = body.state.yaw - turnBefore;
+    assert.ok(moved > 0, `turn moved by ${moved}`);
+    assert.ok(moved <= RATE_STEP + EXACT, `turn moved by ${moved}, limit ${RATE_STEP}`);
+  });
+
+  it("moves the turn by exactly 0.132 rad in that frame, because the flip is far larger than the limit", () => {
+    const body = createBodyFollower(ANCHORS);
+    const before = frameWithTurn(-1.0);
+    body.follow(before.landmarks, before.world, 0, W, H);
+    const turnBefore = body.state.yaw;
+
+    const flip = frameWithTurn(1.0);
+    body.follow(flip.landmarks, flip.world, FRAME_MS, W, H);
+
+    assert.ok(Math.abs((body.state.yaw - turnBefore) - RATE_STEP) < EXACT, `turn moved by ${body.state.yaw - turnBefore}`);
+  });
+
+  it("never moves the turn more than 0.132 rad in one frame on the way to a +1.0 turn", () => {
+    const body = createBodyFollower(ANCHORS);
+    const before = frameWithTurn(-1.0);
+    body.follow(before.landmarks, before.world, 0, W, H);
+    const steps = [];
+    let previous = body.state.yaw;
+    for (let frame = 0; frame < 150; frame++) {
+      const next = frameWithTurn(1.0);
+      body.follow(next.landmarks, next.world, FRAME_MS, W, H);
+      steps.push(Math.abs(body.state.yaw - previous));
+      previous = body.state.yaw;
+    }
+    assert.ok(Math.max(...steps) <= RATE_STEP + EXACT, `largest step was ${Math.max(...steps)}`);
+  });
+
+  it("converges on the +1.0 turn within 150 frames of 33 ms", () => {
+    const body = createBodyFollower(ANCHORS);
+    const before = frameWithTurn(-1.0);
+    body.follow(before.landmarks, before.world, 0, W, H);
+    for (let frame = 0; frame < 150; frame++) {
+      const next = frameWithTurn(1.0);
+      body.follow(next.landmarks, next.world, FRAME_MS, W, H);
+    }
+    assert.ok(Math.abs(body.state.yaw - trackedTurn(1.0)) < EXACT, `turn was ${body.state.yaw}, want ${trackedTurn(1.0)}`);
+  });
+
+  it("moves a 0.1 rad turn by plain exponential smoothing with a 260 ms time, because the limit does not bind", () => {
+    const body = createBodyFollower(ANCHORS);
+    const before = frameWithTurn(0.5);
+    body.follow(before.landmarks, before.world, 0, W, H);
+    const turnBefore = body.state.yaw;
+
+    const next = frameWithTurn(0.6);
+    body.follow(next.landmarks, next.world, FRAME_MS, W, H);
+
+    const plain = turnBefore + 0.1 * (1 - Math.exp(-FRAME_MS / 260));
+    assert.ok(Math.abs(body.state.yaw - plain) < EXACT, `turn was ${body.state.yaw}, plain smoothing gives ${plain}`);
+  });
+
+  it("does not limit a flip over a 1000 ms gap below plain exponential smoothing", () => {
+    const body = createBodyFollower(ANCHORS);
+    const before = frameWithTurn(-1.0);
+    body.follow(before.landmarks, before.world, 0, W, H);
+    const turnBefore = body.state.yaw;
+
+    const flip = frameWithTurn(1.0);
+    body.follow(flip.landmarks, flip.world, 1000, W, H);
+
+    const plain = turnBefore + (trackedTurn(1.0) - turnBefore) * (1 - Math.exp(-1000 / 260));
+    assert.ok(Math.abs(body.state.yaw - plain) < EXACT, `turn was ${body.state.yaw}, plain smoothing gives ${plain}`);
+  });
+
+  it("does not change the turn when no time has passed", () => {
+    const body = createBodyFollower(ANCHORS);
+    const before = frameWithTurn(0.5);
+    body.follow(before.landmarks, before.world, 0, W, H);
+    const turnBefore = body.state.yaw;
+
+    const flip = frameWithTurn(-1.0);
+    body.follow(flip.landmarks, flip.world, 0, W, H);
+
+    assert.equal(body.state.yaw, turnBefore);
+  });
+
+  it("does not change the turn when the frame time is negative", () => {
+    const body = createBodyFollower(ANCHORS);
+    const before = frameWithTurn(0.5);
+    body.follow(before.landmarks, before.world, 0, W, H);
+    const turnBefore = body.state.yaw;
+
+    const flip = frameWithTurn(-1.0);
+    body.follow(flip.landmarks, flip.world, -50, W, H);
+
+    assert.equal(body.state.yaw, turnBefore);
   });
 });
 
@@ -710,9 +849,11 @@ describe("createBodyFollower hip rules for a person at a desk", () => {
     assert.equal(JSON.stringify(body.state), before);
   });
 
-  it("gives no fit when a shoulder is outside the picture, because the tracker only guesses it", () => {
+  it("gives no fit when a shoulder is outside the picture and the hips are not usable, because the tracker only guesses it", () => {
     const { landmarks, world } = demoPose(T, ANCHORS, W, H);
     landmarks[POSE.shoulderL].y = -0.2;
+    landmarks[POSE.hipL].visibility = 0;
+    landmarks[POSE.hipR].visibility = 0;
     const body = createBodyFollower(ANCHORS);
     assert.equal(body.follow(landmarks, world, 0, W, H), false);
     assert.equal(body.state.found, false);
@@ -854,6 +995,444 @@ describe("createBodyFollower arm that the tracker loses", () => {
     body.follow(pose.landmarks, pose.world, 0, W, H);
     assert.deepStrictEqual(body.state.arms.armLowerL, body.state.arms.armUpperL);
     assert.notStrictEqual(body.state.arms.armLowerL, body.state.arms.armUpperL);
+  });
+});
+
+// ---- Hip fit for a person who stands close to the camera (the shoulders are out of the picture) ----
+
+// Width scale tolerance (px per cm). Measured errors are far below this, so it only catches a real change of scale.
+const HIP_FIT_SX = 0.001;
+// The model's hip line is tilted 0.0043 rad against its shoulder line (meta.json: the hip anchors differ in height by
+// 0.069 cm over 16.2 cm). The hip fit takes that tilt off its turn (turnHip in body.js). Without the take-off, the
+// synthetic shoulders are about 1.2 px from the shoulder fit (measured on the demo at 4 s). With it, the error is about
+// 0.003 px. So 0.5 px catches the tilt, and a wrong width or height scale still moves a shoulder by tens of pixels.
+const HIP_FIT_PX = 0.5;
+// The same tilt moves the model origin (the fit's tx, ty) by about 0.57 px along x without the take-off (measured on the
+// demo at 4 s). With it, the error is about 0.004 px. 0.2 px catches the tilt.
+const HIP_FIT_ORIGIN_PX = 0.2;
+// The model with both hips moved toward (factor below 1) or away from (factor above 1) the middle, so the hip width is factor times the model's.
+const hipsScaled = (factor) => ({
+  ...ANCHORS,
+  hipL: [ANCHORS.hipL[0] * factor, ANCHORS.hipL[1], ANCHORS.hipL[2]],
+  hipR: [ANCHORS.hipR[0] * factor, ANCHORS.hipR[1], ANCHORS.hipR[2]],
+});
+const NARROW = hipsScaled(0.8);
+// Both shoulder points stay in the pose, but the tracker does not see them.
+function hideShoulders(pose) {
+  pose.landmarks[POSE.shoulderL] = { ...pose.landmarks[POSE.shoulderL], visibility: 0 };
+  pose.landmarks[POSE.shoulderR] = { ...pose.landmarks[POSE.shoulderR], visibility: 0 };
+  return pose;
+}
+// A tracked landmark at a picture point (pixels, y up).
+const pictureLandmark = (px, py, visibility = 1) => ({ x: px / W, y: 1 - py / H, z: 0, visibility });
+// The demo person with the shoulders hidden, and the hip line tilted by the given angle (degrees). The left hip is at
+// (440, 300) and the right hip is 80 px to its side of the picture, at the height that gives this angle.
+function hipLineTilted(degrees) {
+  const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+  pose.landmarks[POSE.hipL] = pictureLandmark(440, 300);
+  pose.landmarks[POSE.hipR] = pictureLandmark(360, 300 - 80 * Math.tan(degrees * Math.PI / 180));
+  return pose;
+}
+// Both shoulders at the given height (landmark y, 0 is the top edge), visible.
+function shouldersAtY(pose, y) {
+  pose.landmarks[POSE.shoulderL] = { ...pose.landmarks[POSE.shoulderL], y, visibility: 1 };
+  pose.landmarks[POSE.shoulderR] = { ...pose.landmarks[POSE.shoulderR], y, visibility: 1 };
+  return pose;
+}
+
+describe("createBodyFollower hip fit when the shoulders are out of the picture", () => {
+  it("starts a hip fit from the hips alone: found and fromHips are true", () => {
+    const body = createBodyFollower(ANCHORS);
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    assert.equal(body.follow(pose.landmarks, pose.world, 0, W, H), true);
+    assert.equal(body.state.found, true);
+    assert.equal(body.state.fromHips, true);
+  });
+
+  it("gives a hip fit when the left shoulder is missing and the hips are usable", () => {
+    const body = createBodyFollower(ANCHORS);
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.shoulderL] = undefined;
+    assert.equal(body.follow(landmarks, world, 0, W, H), true);
+    assert.equal(body.state.fromHips, true);
+  });
+
+  it("gives a hip fit when the right shoulder has low visibility and the hips are usable", () => {
+    const body = createBodyFollower(ANCHORS);
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.shoulderR].visibility = 0.1;
+    assert.equal(body.follow(landmarks, world, 0, W, H), true);
+    assert.equal(body.state.fromHips, true);
+  });
+
+  it("gives a hip fit when a shoulder has no finite coordinates and the hips are usable", () => {
+    const body = createBodyFollower(ANCHORS);
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.shoulderL].x = NaN;
+    assert.equal(body.follow(landmarks, world, 0, W, H), true);
+    assert.equal(body.state.fromHips, true);
+  });
+
+  it("gives a hip fit when a shoulder is outside the picture and the hips are usable", () => {
+    const body = createBodyFollower(ANCHORS);
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.shoulderL].y = -0.2;
+    assert.equal(body.follow(landmarks, world, 0, W, H), true);
+    assert.equal(body.state.fromHips, true);
+  });
+
+  it("gives the same width scale as the shoulder fit of the same person when hipScale is 1", () => {
+    const shoulders = createBodyFollower(ANCHORS);
+    const seen = demoPose(T, ANCHORS, W, H);
+    shoulders.follow(seen.landmarks, seen.world, 0, W, H);
+    const hips = createBodyFollower(ANCHORS);
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    hips.follow(pose.landmarks, pose.world, 0, W, H);
+    assert.equal(hips.state.hipScale, 1);
+    assert.ok(Math.abs(hips.state.sx - shoulders.state.sx) < HIP_FIT_SX, `sx was ${hips.state.sx}, shoulder fit ${shoulders.state.sx}`);
+  });
+
+  it("puts both synthetic shoulders within 0.5 px of where the shoulder fit puts them", () => {
+    const shoulders = createBodyFollower(ANCHORS);
+    const seen = demoPose(T, ANCHORS, W, H);
+    shoulders.follow(seen.landmarks, seen.world, 0, W, H);
+    const hips = createBodyFollower(ANCHORS);
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    hips.follow(pose.landmarks, pose.world, 0, W, H);
+    const [lx, ly] = onPicture(hips.state, ANCHORS.shoulderL);
+    const [rx, ry] = onPicture(hips.state, ANCHORS.shoulderR);
+    const [wantLX, wantLY] = onPicture(shoulders.state, ANCHORS.shoulderL);
+    const [wantRX, wantRY] = onPicture(shoulders.state, ANCHORS.shoulderR);
+    assert.ok(Math.hypot(lx - wantLX, ly - wantLY) < HIP_FIT_PX, `left shoulder at ${lx}, ${ly}, shoulder fit ${wantLX}, ${wantLY}`);
+    assert.ok(Math.hypot(rx - wantRX, ry - wantRY) < HIP_FIT_PX, `right shoulder at ${rx}, ${ry}, shoulder fit ${wantRX}, ${wantRY}`);
+  });
+
+  it("takes the turn from the world hips when the shoulders are out of view", () => {
+    const body = createBodyFollower(ANCHORS);
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    // Both world shoulders at one point read as a turn of 0. So a yaw that is not 0 must come from the hips.
+    pose.world[POSE.shoulderL] = { x: 0, y: 0, z: 0, visibility: 0 };
+    pose.world[POSE.shoulderR] = { x: 0, y: 0, z: 0, visibility: 0 };
+    body.follow(pose.landmarks, pose.world, 0, W, H);
+    assert.ok(Math.abs(body.state.yaw - demoPlacement(T, W, H).yaw) < 1e-9, `yaw was ${body.state.yaw}`);
+  });
+
+  it("gives the left upper leg the same piece with the shoulders in view as with them out of view", () => {
+    // A knee 207 px above the hip: a leg long enough that the arm minimum scale does not apply, so the piece is only
+    // the hip-to-knee segment. (A short leg hits that minimum, which depends on the width scale of the frame.)
+    const knee = pictureLandmark(480, 380);
+    const seen = demoPose(T, ANCHORS, W, H);
+    seen.landmarks[POSE.kneeL] = knee;
+    const withShoulders = createBodyFollower(ANCHORS);
+    withShoulders.follow(seen.landmarks, seen.world, 0, W, H);
+    const hidden = hideShoulders(demoPose(T, ANCHORS, W, H));
+    hidden.landmarks[POSE.kneeL] = knee;
+    const withoutShoulders = createBodyFollower(ANCHORS);
+    withoutShoulders.follow(hidden.landmarks, hidden.world, 0, W, H);
+    assert.equal(withoutShoulders.state.fromHips, true);
+    assert.notEqual(withShoulders.state.arms.legUpperL, null);
+    assert.deepStrictEqual(withoutShoulders.state.arms.legUpperL, withShoulders.state.arms.legUpperL);
+  });
+
+  it("roots the left upper arm at the synthetic shoulder, not at the hidden tracked shoulder", () => {
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    // The tracker's guess for the hidden shoulder is far from the body. An arm rooted there would miss.
+    pose.landmarks[POSE.shoulderL] = { x: 0.1, y: 0.2, z: 0, visibility: 0 };
+    const body = createBodyFollower(ANCHORS);
+    body.follow(pose.landmarks, pose.world, 0, W, H);
+    const piece = body.state.arms.armUpperL;
+    const [sx, sy] = applySimilarity2D(piece, ANCHORS.shoulderL[0], ANCHORS.shoulderL[1]);
+    const [wantSX, wantSY] = onPicture(body.state, ANCHORS.shoulderL);
+    assert.ok(Math.abs(sx - wantSX) < SHOULDER_TOL && Math.abs(sy - wantSY) < SHOULDER_TOL, `shoulder was ${sx}, ${sy}, want ${wantSX}, ${wantSY}`);
+    const [ex, ey] = applySimilarity2D(piece, ANCHORS.elbowL[0], ANCHORS.elbowL[1]);
+    const [wantEX, wantEY] = tracked(pose.landmarks[POSE.elbowL]);
+    assert.ok(Math.abs(ex - wantEX) < EXACT && Math.abs(ey - wantEY) < EXACT, `elbow was ${ex}, ${ey}`);
+  });
+});
+
+describe("createBodyFollower hip fit takes the model's hip tilt out of the turn", () => {
+  // Turns every landmark about the middle of the picture by the angle (rad, counter-clockwise with y up). The world points
+  // are not turned: the follower reads only the turn from them, and a roll in the picture plane is a 2D change.
+  const rolledPose = (pose, angle) => {
+    const cx = W / 2, cy = H / 2;
+    pose.landmarks = pose.landmarks.map((point) => {
+      const px = point.x * W - cx, py = (1 - point.y) * H - cy;
+      const x = px * Math.cos(angle) - py * Math.sin(angle) + cx;
+      const y = px * Math.sin(angle) + py * Math.cos(angle) + cy;
+      return { ...point, x: x / W, y: 1 - y / H };
+    });
+    return pose;
+  };
+  // The angle of the model's shoulder line in the picture (rad). The model's shoulders are level, so this is the roll.
+  const pictureRoll = (state) => {
+    const [lx, ly] = onPicture(state, ANCHORS.shoulderL);
+    const [rx, ry] = onPicture(state, ANCHORS.shoulderR);
+    return Math.atan2(ly - ry, lx - rx);
+  };
+  const ROLL = 0.3;
+
+  it("puts the model origin within 0.2 px of the demo placement on both axes, with the shoulders hidden", () => {
+    const body = createBodyFollower(ANCHORS);
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    body.follow(pose.landmarks, pose.world, 0, W, H);
+    const place = demoPlacement(T, W, H);
+    assert.equal(body.state.fromHips, true);
+    assert.ok(Math.abs(body.state.fit.tx - place.tx) < HIP_FIT_ORIGIN_PX, `tx was ${body.state.fit.tx}, placed ${place.tx}`);
+    assert.ok(Math.abs(body.state.fit.ty - place.ty) < HIP_FIT_ORIGIN_PX, `ty was ${body.state.fit.ty}, placed ${place.ty}`);
+  });
+
+  it("reads the rolled body in shoulder mode as its placed roll plus 0.3 rad, within 0.001 rad", () => {
+    const body = createBodyFollower(ANCHORS);
+    const seen = rolledPose(demoPose(T, ANCHORS, W, H), ROLL);
+    body.follow(seen.landmarks, seen.world, 0, W, H);
+    const place = demoPlacement(T, W, H);
+    const wantRoll = ROLL + Math.atan2(place.b, place.a);
+    assert.equal(body.state.fromHips, false);
+    assert.ok(Math.abs(pictureRoll(body.state) - wantRoll) < 0.001, `roll was ${pictureRoll(body.state)}, want ${wantRoll}`);
+  });
+
+  it("gives the same roll in hips-only mode as in shoulder mode for a body rolled 0.3 rad, within 0.005 rad", () => {
+    const shoulders = createBodyFollower(ANCHORS);
+    const seen = rolledPose(demoPose(T, ANCHORS, W, H), ROLL);
+    shoulders.follow(seen.landmarks, seen.world, 0, W, H);
+    const hips = createBodyFollower(ANCHORS);
+    const hidden = hideShoulders(rolledPose(demoPose(T, ANCHORS, W, H), ROLL));
+    hips.follow(hidden.landmarks, hidden.world, 0, W, H);
+    assert.equal(hips.state.fromHips, true);
+    const diff = Math.abs(pictureRoll(hips.state) - pictureRoll(shoulders.state));
+    assert.ok(diff < 0.005, `hips roll ${pictureRoll(hips.state)}, shoulder roll ${pictureRoll(shoulders.state)}`);
+  });
+
+  // The 0.005 test above is looser than the uncorrected error (about 0.0043 rad), so this one is the test that
+  // fails without the hip tilt take-off.
+  it("matches the shoulder-mode roll to within 0.0001 rad in hips-only mode for a body rolled 0.3 rad", () => {
+    const shoulders = createBodyFollower(ANCHORS);
+    const seen = rolledPose(demoPose(T, ANCHORS, W, H), ROLL);
+    shoulders.follow(seen.landmarks, seen.world, 0, W, H);
+    const hips = createBodyFollower(ANCHORS);
+    const hidden = hideShoulders(rolledPose(demoPose(T, ANCHORS, W, H), ROLL));
+    hips.follow(hidden.landmarks, hidden.world, 0, W, H);
+    assert.equal(hips.state.fromHips, true);
+    const diff = Math.abs(pictureRoll(hips.state) - pictureRoll(shoulders.state));
+    assert.ok(diff < 1e-4, `hips roll ${pictureRoll(hips.state)}, shoulder roll ${pictureRoll(shoulders.state)}`);
+  });
+});
+
+describe("createBodyFollower hip fit continues the shoulder fit", () => {
+  it("keeps the width scale when the shoulders go out of view after a shoulder fit", () => {
+    const body = createBodyFollower(ANCHORS);
+    const seen = demoPose(T, ANCHORS, W, H);
+    body.follow(seen.landmarks, seen.world, 0, W, H);
+    const before = body.state.sx;
+    const hidden = hideShoulders(demoPose(T, ANCHORS, W, H));
+    body.follow(hidden.landmarks, hidden.world, 10000, W, H);
+    assert.equal(body.state.fromHips, true);
+    assert.ok(Math.abs(body.state.sx - before) < HIP_FIT_SX, `sx went from ${before} to ${body.state.sx}`);
+  });
+
+  it("keeps the width scale of a narrow-hipped person when the shoulders go out of view", () => {
+    // The hips are 0.8 of the model's width, so the hip fit gives a width 0.8 times too small unless hipScale is learned.
+    const body = createBodyFollower(ANCHORS);
+    const seen = demoPose(T, NARROW, W, H);
+    body.follow(seen.landmarks, seen.world, 0, W, H);
+    const before = body.state.sx;
+    const hidden = hideShoulders(demoPose(T, NARROW, W, H));
+    body.follow(hidden.landmarks, hidden.world, 10000, W, H);
+    assert.equal(body.state.fromHips, true);
+    assert.ok(Math.abs(body.state.sx - before) < HIP_FIT_SX, `sx went from ${before} to ${body.state.sx}`);
+  });
+
+  it("keeps the size when the shoulders go out of view before any hip measurement", () => {
+    // The hips are hidden in the first frame, so no hip scale has been measured when the shoulders go.
+    const body = createBodyFollower(ANCHORS);
+    const seen = demoPose(T, NARROW, W, H);
+    seen.landmarks[POSE.hipL].visibility = 0;
+    seen.landmarks[POSE.hipR].visibility = 0;
+    body.follow(seen.landmarks, seen.world, 0, W, H);
+    const before = body.state.sx;
+    const hidden = hideShoulders(demoPose(T, NARROW, W, H));
+    body.follow(hidden.landmarks, hidden.world, 10000, W, H);
+    assert.equal(body.state.fromHips, true);
+    assert.ok(Math.abs(body.state.sx - before) < HIP_FIT_SX, `sx went from ${before} to ${body.state.sx}`);
+  });
+});
+
+describe("createBodyFollower learns the hip scale of this person", () => {
+  it("learns a hip scale of 1.25 when the hips are 0.8 of the model's width", () => {
+    const body = createBodyFollower(ANCHORS);
+    const seen = demoPose(T, NARROW, W, H);
+    body.follow(seen.landmarks, seen.world, 0, W, H);
+    assert.ok(Math.abs(body.state.hipScale - 1.25) < 0.001, `hipScale was ${body.state.hipScale}`);
+  });
+
+  it("snaps to the first hip measurement even on a later frame with a short time", () => {
+    const body = createBodyFollower(ANCHORS);
+    // First frame: the shoulders are out of view and no measurement is made.
+    const hidden = hideShoulders(demoPose(T, NARROW, W, H));
+    body.follow(hidden.landmarks, hidden.world, 0, W, H);
+    // Second frame, 33 ms later: both are in view. The first measurement snaps; it does not blend over 600 ms.
+    const seen = demoPose(T, NARROW, W, H);
+    body.follow(seen.landmarks, seen.world, 33, W, H);
+    assert.ok(Math.abs(body.state.hipScale - 1.25) < 0.001, `hipScale was ${body.state.hipScale}`);
+  });
+
+  it("moves the hip scale 1 - 1/e of the way to a new measurement after 600 ms", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const second = demoPose(T, NARROW, W, H);
+    body.follow(second.landmarks, second.world, 600, W, H);
+    const want = 1 + 0.25 * (1 - Math.exp(-1));
+    assert.ok(Math.abs(body.state.hipScale - want) < 0.001, `hipScale was ${body.state.hipScale}, want ${want}`);
+  });
+
+  it("clamps the hip scale to 2.2 when the hips are a third of the model's width", () => {
+    const body = createBodyFollower(ANCHORS);
+    const seen = demoPose(T, hipsScaled(0.3), W, H);
+    body.follow(seen.landmarks, seen.world, 0, W, H);
+    assert.equal(body.state.hipScale, 2.2);
+  });
+
+  it("clamps the hip scale to 0.6 when the hips are twice the model's width", () => {
+    const body = createBodyFollower(ANCHORS);
+    const seen = demoPose(T, hipsScaled(2), W, H);
+    body.follow(seen.landmarks, seen.world, 0, W, H);
+    assert.equal(body.state.hipScale, 0.6);
+  });
+});
+
+describe("createBodyFollower hip rules when the shoulders are out of view", () => {
+  it("returns false and does not set found when the hips are reversed", () => {
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    const keep = pose.landmarks[POSE.hipL];
+    pose.landmarks[POSE.hipL] = pose.landmarks[POSE.hipR];
+    pose.landmarks[POSE.hipR] = keep;
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(pose.landmarks, pose.world, 0, W, H), false);
+    assert.equal(body.state.found, false);
+  });
+
+  it("returns false and does not set found when the hips are not visible", () => {
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    pose.landmarks[POSE.hipL].visibility = 0;
+    pose.landmarks[POSE.hipR].visibility = 0;
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(pose.landmarks, pose.world, 0, W, H), false);
+    assert.equal(body.state.found, false);
+  });
+
+  it("returns false and does not set found when the hips are outside the picture on the left", () => {
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    pose.landmarks[POSE.hipL].x = -0.2;
+    pose.landmarks[POSE.hipR].x = -0.2;
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(pose.landmarks, pose.world, 0, W, H), false);
+    assert.equal(body.state.found, false);
+  });
+
+  it("returns false and does not set found when the hip line is tilted 70 degrees", () => {
+    const pose = hipLineTilted(70);
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(pose.landmarks, pose.world, 0, W, H), false);
+    assert.equal(body.state.found, false);
+  });
+
+  it("gives a hip fit when the hip line is tilted 55 degrees, under the 60 degree limit", () => {
+    const pose = hipLineTilted(55);
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(pose.landmarks, pose.world, 0, W, H), true);
+    assert.equal(body.state.fromHips, true);
+  });
+
+  it("does not start a hip fit at a hip visibility of 0.4, under the start rule of 0.5", () => {
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    pose.landmarks[POSE.hipL].visibility = 0.4;
+    pose.landmarks[POSE.hipR].visibility = 0.4;
+    const body = createBodyFollower(ANCHORS);
+    assert.equal(body.follow(pose.landmarks, pose.world, 0, W, H), false);
+    assert.equal(body.state.found, false);
+  });
+
+  it("keeps a hip fit at a hip visibility of 0.4, over the keep rule of 0.3", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = hideShoulders(demoPose(T, ANCHORS, W, H));
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const second = hideShoulders(demoPose(T, ANCHORS, W, H));
+    second.landmarks[POSE.hipL].visibility = 0.4;
+    second.landmarks[POSE.hipR].visibility = 0.4;
+    assert.equal(body.follow(second.landmarks, second.world, 33, W, H), true);
+    assert.equal(body.state.fromHips, true);
+  });
+
+  it("drops a hip fit at a hip visibility of 0.25, under the keep rule of 0.3", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = hideShoulders(demoPose(T, ANCHORS, W, H));
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const second = hideShoulders(demoPose(T, ANCHORS, W, H));
+    second.landmarks[POSE.hipL].visibility = 0.25;
+    second.landmarks[POSE.hipR].visibility = 0.25;
+    assert.equal(body.follow(second.landmarks, second.world, 33, W, H), false);
+  });
+});
+
+describe("createBodyFollower returns to the shoulder fit only from clear shoulders", () => {
+  // -0.03 is above the top edge by 0.03. That is inside the old shoulder rule (margin 0.05) and outside the return rule (margin -0.02).
+  const EDGE_Y = -0.03;
+
+  it("uses shoulders at the edge of the picture before any hip fit", () => {
+    const body = createBodyFollower(ANCHORS);
+    const pose = shouldersAtY(demoPose(T, ANCHORS, W, H), EDGE_Y);
+    body.follow(pose.landmarks, pose.world, 0, W, H);
+    assert.equal(body.state.fromHips, false);
+  });
+
+  it("stays on the hip fit when the shoulders are only at the edge of the picture", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = hideShoulders(demoPose(T, ANCHORS, W, H));
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const edge = shouldersAtY(demoPose(T, ANCHORS, W, H), EDGE_Y);
+    body.follow(edge.landmarks, edge.world, 33, W, H);
+    assert.equal(body.state.fromHips, true);
+  });
+
+  it("returns to the shoulder fit when the shoulders are clearly in the picture", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = hideShoulders(demoPose(T, ANCHORS, W, H));
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const clear = demoPose(T, ANCHORS, W, H);
+    body.follow(clear.landmarks, clear.world, 33, W, H);
+    assert.equal(body.state.fromHips, false);
+  });
+});
+
+describe("createBodyFollower lose() during a hip fit", () => {
+  it("clears fromHips, so the next frame starts from the shoulders", () => {
+    const body = createBodyFollower(ANCHORS);
+    const pose = hideShoulders(demoPose(T, ANCHORS, W, H));
+    body.follow(pose.landmarks, pose.world, 0, W, H);
+    assert.equal(body.state.fromHips, true);
+    body.lose();
+    assert.equal(body.state.fromHips, false);
+  });
+
+  it("resets hipScale to 1 after a learned hip scale", () => {
+    const body = createBodyFollower(ANCHORS);
+    const seen = demoPose(T, NARROW, W, H);
+    body.follow(seen.landmarks, seen.world, 0, W, H);
+    assert.ok(Math.abs(body.state.hipScale - 1.25) < 0.001, `hipScale before lose was ${body.state.hipScale}`);
+    body.lose();
+    assert.equal(body.state.hipScale, 1);
+  });
+
+  it("measures the next person's hip scale fresh, not from the old person's calibration", () => {
+    const body = createBodyFollower(ANCHORS);
+    const previous = demoPose(T, NARROW, W, H);
+    body.follow(previous.landmarks, previous.world, 0, W, H);
+    body.lose();
+    // The new person's first frame has both hips in view at 0 ms. Its measurement must snap to 1.25, not blend from 1.
+    const next = demoPose(T, NARROW, W, H);
+    body.follow(next.landmarks, next.world, 0, W, H);
+    assert.ok(Math.abs(body.state.hipScale - 1.25) < 0.001, `hipScale was ${body.state.hipScale}`);
   });
 });
 

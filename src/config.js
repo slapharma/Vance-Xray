@@ -61,7 +61,7 @@ export const VEIL_CSS = "#05090d";
 
 // Pose tracker landmark numbers (MediaPipe Pose). "Left" and "right" are the person's own left and right.
 export const POSE = {
-  mouthL: 9, mouthR: 10, shoulderL: 11, shoulderR: 12, elbowL: 13, elbowR: 14, wristL: 15, wristR: 16, hipL: 23, hipR: 24,
+  nose: 0, mouthL: 9, mouthR: 10, shoulderL: 11, shoulderR: 12, elbowL: 13, elbowR: 14, wristL: 15, wristR: 16, hipL: 23, hipR: 24,
   kneeL: 25, kneeR: 26, ankleL: 27, ankleR: 28, earL: 7, earR: 8,
 };
 

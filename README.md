@@ -14,7 +14,7 @@ Gut X-Ray is an educational picture of the digestive system, from the mouth to t
 
 You can use the page in two ways:
 
-- **X-Ray.** Your camera picture is shown. The digestive system and the skeleton are drawn on your body. The model follows your body. It also tilts the head and opens the jaw.
+- **X-Ray.** Your camera picture is shown. The digestive system and the skeleton are drawn on your body. The model follows your body. It also tilts the head and opens the jaw. If your shoulders leave the picture, it follows your hips.
 - **No camera.** A 3D model of one adult is shown. You turn the model with your mouse or finger.
 
 You can select an organ to read what it does. You can select one of the seven Health Hub conditions to see how it can change the gut.
@@ -24,8 +24,8 @@ The folder and the project name are still `gut-explorer`. The page, the title an
 ## Status
 
 - The page is built and tested in demo mode. Open it with `?demo`. See "Run it".
-- The camera path has not been verified with a real camera. The fit, the arms, the legs, the head tilt, the jaw and the frame rate are not proven on a real person. See "Known limits and open items".
-- The head tilt and the jaw are new. Only the simulated person in demo mode and the unit tests check them.
+- The camera path has not been verified with a real camera. The fit, the hip fit, the arms, the legs, the head tilt, the jaw and the frame rate are not proven on a real person. See "Known limits and open items".
+- The head tilt, the jaw, the hip fit and the tracking log are new. Only the simulated person in demo mode and the unit tests check the head tilt, the jaw and the hip fit. In demo mode, the shoulders leave the picture from 9 s to 14 s of every 20 s, so the hip fit runs there. No test covers the tracking log or the boot-up screen.
 - All health text is a draft. No clinician has reviewed it.
 - The tool is not on the VANCE Health Hub yet.
 
@@ -61,10 +61,10 @@ The server listens on 127.0.0.1 only. Other computers and phones on your network
 | Address | What it shows |
 |---|---|
 | `http://localhost:8124/` | The page. Choose X-Ray or No camera. |
-| `http://localhost:8124/?demo` | A simulated person, with no camera. The head tilts and the jaw moves. The status line says "Demo scene. No camera is in use." |
-| `http://localhost:8124/?debug` | The page with the tracker points and the fit numbers in the status line. Use it for camera tests. |
+| `http://localhost:8124/?demo` | A simulated person, with no camera. The head tilts and the jaw moves. The shoulders leave the picture from 9 s to 14 s of every 20 s. The status line says "Demo scene. No camera is in use." |
+| `http://localhost:8124/?debug` | The page with the tracker points in the picture. In X-Ray mode, the status line also shows the fit numbers. A button saves the tracking log. Use it for camera tests. |
 
-`?demo` and `?debug` can be used together. In demo mode the page draws the simulated person, so the fit is known exactly.
+`?demo` and `?debug` can be used together. In demo mode the page draws the simulated person, so the fit is known exactly. In demo mode the status line does not change after the start, so the fit numbers and the hip fit message do not show there.
 
 Open the page through the server. Do not open `index.html` from the disk. The page loads modules and data with `fetch`, and that needs the server.
 
@@ -120,40 +120,70 @@ The page itself does not scroll. On a window 920 pixels wide or less, the layout
 
 ### X-Ray mode
 
-Select **X-Ray**, or select **Start the X-ray** on the first screen. Allow camera access when the browser asks.
+Select **X-Ray**, or select **Start the X-ray** on the first screen. Allow camera access when the browser asks. The boot-up screen shows until the picture is ready. See "The boot-up screen".
 
-Stand back. The camera must see your shoulders and your hips. For the head and the jaw, the camera must also see your face. The page asks for the front camera at 1280 by 720 pixels, when the camera allows it. Your video stays on this device. The code does not record it and does not send it anywhere.
+Stand back. The camera must see both shoulders, or both hips. Both shoulders give the best fit. For the head and the jaw, the camera must also see your face. The page asks for the front camera at 1280 by 720 pixels, when the camera allows it. Your video stays on this device. The code does not record it and does not send it anywhere.
 
 The first start loads the body tracker. The page says that the first time takes some seconds. After the body tracker loads, the page loads the face tracker in the background. The picture does not wait for it. Until the face tracker is ready, the jaw stays closed.
 
 If the camera is blocked or a step fails, the page shows the No camera view.
 
+### The boot-up screen
+
+After you start the X-ray, the page shows a boot-up screen over the picture. The screen shows:
+
+- An animated glyph of a skull and ribs, with a scan line that moves over it.
+- The label "X-ray is booting up". The label is shown in capitals.
+- The current step. The step text is the same as the status line. Examples are "Loading the model…", "Waiting for camera permission…" and "Loading the body tracker. The first time takes some seconds…".
+- A progress bar.
+
+The screen stays for at least 0.9 seconds. It hides when the picture is ready. It also hides when the start fails. After a failure, the welcome screen comes back when no view was shown yet. Otherwise, the No camera view shows.
+
+If your system asks for reduced motion, the animations stop. The scan line stays 40% down the glyph, and the progress bar is full width.
+
 ### The body follower
 
 In X-Ray mode, the page finds your body in each camera picture and moves the model to match it. The rules are these:
 
-- **Shoulders** (tracker points 11 and 12) fix the position, the rotation and the width of the model. Both shoulders must be seen. A shoulder can be up to 5% outside the picture edge. Shoulders that are reversed, or tilted more than 60 degrees, give no fit for that frame.
-- **Hips** (tracker points 23 and 24) set only the height. The height is measured as a proportion of the width. The hips do not change the width or the position. The proportion moves slowly, over 250 ms. It stays when the hips leave the picture, so the model does not jump when the hips appear or disappear.
+- **Shoulders** (tracker points 11 and 12) fix the position, the rotation and the width of the model. Both shoulders must be seen. A shoulder can be up to 5% outside the picture edge. Shoulders that are reversed, or tilted more than 60 degrees, give no fit for that frame. When the shoulders are not usable, the hips give the fit. See "The hip fit".
+- **Hips** (tracker points 23 and 24). With the shoulders in view, the hips set only the height. The height is measured as a proportion of the width. The hips do not change the width or the position. The proportion moves slowly, over 250 ms. It stays when the hips leave the picture, so the model does not jump when the hips appear or disappear. With the shoulders out of view, the hips give the whole fit. See "The hip fit".
 - **Hip visibility.** The hips must be at least 50% sure, and inside the picture by 3%, to start. They can stay in use at 30% sure, and up to 5% outside the picture.
-- **Turn.** The turn of the body comes from the depth of the shoulders in the tracker's 3D result. Turns smaller than about 9 degrees are made smaller still. Larger turns are used as they are. The turn is smoothed over 260 ms.
-- **Arms.** Each arm has two pieces. The upper arm goes from the shoulder to the elbow. The forearm and hand go from the elbow to the wrist. If the wrist is not seen, the forearm continues the line of the upper arm. A very short piece, which points at the camera, keeps its last direction.
+- **Turn.** The turn of the body comes from the depth of the shoulders in the tracker's 3D result. With the hip fit, it comes from the depth of the hips. Turns smaller than about 9 degrees are made smaller still. Larger turns are used as they are. The turn is smoothed over 260 ms. The turn cannot change faster than 4 rad/s (about 230 degrees a second). A sudden jump in the tracker's depth is cut to that rate, so a guessed point cannot flip the model. The first picture of a person is not limited.
+- **Arms.** Each arm has two pieces. The upper arm goes from the shoulder to the elbow. The forearm and hand go from the elbow to the wrist. With the hip fit, the shoulder is the one that the hips give. If the wrist is not seen, the forearm continues the line of the upper arm. A very short piece, which points at the camera, keeps its last direction.
 - **Legs.** Each leg has two pieces. The upper leg goes from the hip to the knee. The lower leg and foot go from the knee to the ankle. The leg needs a visible hip. The knee and ankle use the same visibility rules as the elbow and wrist.
 - **Lost limbs.** A limb that the tracker loses keeps its last pose for 350 ms. Then it returns to its place on the trunk.
 - **Lost body.** When the body is lost, the page keeps the last fit for 400 ms. After that the body is hidden, and the status line says that no person is found.
+
+### The hip fit
+
+The shoulders can be out of the picture. This happens, for example, when you stand close to the camera. When the shoulders are not usable, but both hips are, the hips give the fit. The rules are these:
+
+- **The hips give the position, the rotation and the width.** The middle of the two hips sets the position. The line between the hips sets the rotation. The distance between the hips sets the width.
+- **The shoulders are placed from the hips.** The page computes the two shoulder positions from the hips, using the model's own shoulder places. The arms are rooted at these shoulder positions.
+- **The height scale keeps the learned proportion.** The height scale is the width scale times the proportion that is learned for this person.
+- **The width proportion is learned.** The hips are narrower or wider than the shoulders by a proportion that differs for each person. The page learns this proportion (`hipScale`) when both shoulders and both hips are in view. The value stays between 0.6 and 2.2. It moves to a new measurement over 600 ms. When the shoulders leave the picture after they were in view, the page uses the last shoulder width to set the value. When the hips were seen first, the value stays close to 1 until both shoulders and hips are in view.
+- **Starting the hip fit.** The hips must be at least 50% sure, and inside the picture by 3%. The left hip must be on the right of the picture. The line between the hips can tilt up to 60 degrees.
+- **Hips of a person at a desk.** The tracker guesses hips for a person who sits at a desk. When the nose is in view (at least 50% sure), the hips must be at least 15% of the picture height below the nose, or they are not used. If the very first picture of a person has no shoulders, the hip width is not taken as a measure of the shoulders: the proportion stays at 1 until the shoulders and the hips are seen together.
+- **Keeping the hip fit.** The hips can stay in use at 30% sure, and up to 5% outside the picture.
+- **Going back to the shoulder fit.** The page returns to the shoulder fit only when both shoulders are at least 50% sure and inside the picture by 2%. This stops the fit from flickering when the shoulders are at the top edge.
+- **No fit.** When the shoulders and the hips are both not usable, there is no fit. The page keeps the last fit for 400 ms, as for a lost body.
+
+The hip fit has not been tested with a real camera. See "Known limits and open items".
 
 The status line shows one of these messages:
 
 - "Tracking your body." The shoulders and the hips are used.
 - "Tracking your shoulders. Stand back to show your hips for a better fit." Only the shoulders are used.
-- "No person found. Stand back so that the camera can see your shoulders and your hips."
+- "Tracking your hips. Your shoulders are out of the picture. Stand back to show the whole body." The hips give the fit.
+- "No person found. Stand back so that the camera can see your shoulders and your hips." Neither the shoulders nor the hips are usable.
 
-With `?debug`, the status line also shows the width scale, the height scale, the proportion, the turn in degrees and the number of limb pieces that are tracked, out of 8. The status line does not show the head tilt or the jaw.
+With `?debug`, the status line also shows the width scale, the height scale, the proportion, the turn in degrees, the number of limb pieces that are tracked, out of 8, and whether the hip fit is on or off. The numbers follow the status text in X-Ray mode with a camera. They are not shown when no person is found. The status line does not show the head tilt or the jaw.
 
 ### The head
 
 The skull tilts about the top of the spine. The pivot is the `neck` anchor in `data/meta.json`. The upper teeth stay with the skull.
 
-The tilt is the angle of the ear line in the picture, minus the angle of the shoulder line. The page uses the ears when both are at least 50% sure and inside the picture. If the ears are not usable, the page uses the mouth corners. The mouth corners need only 30% sure.
+The tilt is the angle of the ear line in the picture, minus the angle of the shoulder line. With the hip fit, the shoulder line is the line that the hips give. The page uses the ears when both are at least 50% sure and no more than 2% outside the picture. If the ears are not usable, the page uses the mouth corners. The mouth corners need at least 30% sure and no more than 5% outside the picture.
 
 The rules for the ears and the mouth corners are these:
 
@@ -174,15 +204,15 @@ The jaw opening comes from the face tracker. The jaw covers 63% of the change in
 The face tracker is MediaPipe's face landmarker, in `vendor/mediapipe/face_landmarker.task`. The page reads its `jawOpen` score on a square crop of the camera picture:
 
 - The square is centred on your nose. The nose must be at least 50% sure.
-- The side of the square is 0.95 of the shoulder width in the picture. It is never less than 112 camera pixels, and never larger than the picture.
+- The side of the square is 0.95 of the distance between the two shoulder points from the tracker. When a shoulder is out of the picture, its point is the tracker's guess, and the guess is still used. The side is never less than 112 camera pixels, and never larger than the picture.
 - The crop is drawn to 256 by 256 pixels before the tracker reads it.
 - A score of 0.04 or less means a closed mouth. A score of 0.5 or more means a fully open mouth. The page maps the scores between these values in a straight line.
 - The tracker runs on every second new camera picture. The jaw keeps its value between the runs.
 - The tracker tries the GPU first, and then the CPU.
 
-When there is no nose, no shoulder or no face in the picture, the jaw closes.
+The jaw closes when the crop cannot be made. That happens when the nose is less than 50% sure, or a shoulder point is missing. The jaw also closes when the face tracker finds no face.
 
-If the face tracker fails to load, the jaw stays closed. The rest of X-Ray mode works. The page shows no message for this. The page tries to load the face tracker again the next time you select X-Ray.
+If the face tracker fails to load, the jaw stays closed. The page stops waiting for the load after 30 seconds. The rest of X-Ray mode works. The page shows no message for this. The page tries to load the face tracker again the next time you start X-Ray mode. After five failed runs in a row, the face tracker is switched off until the next start.
 
 ### Smoothness
 
@@ -197,7 +227,8 @@ The trunk fit depends on how far it has to move. The time is 150 ms when the fit
 
 The other times are these:
 
-- The turn: 260 ms.
+- The turn: 260 ms. The turn also has the rate limit of 4 rad/s. See "The body follower".
+- The width proportion between hips and shoulders: 600 ms, after its first value. See "The hip fit".
 - The height proportion: 250 ms.
 - The head tilt: 110 ms.
 - The arms and the legs: the same time as the trunk.
@@ -211,6 +242,25 @@ When you choose a camera, the page starts X-Ray mode with that camera.
 The choice is saved in the display settings in this browser, under the setting `camera`. It is not health data. The saved value is a camera identifier of up to 512 characters.
 
 If the saved camera is no longer there, the page uses the default front camera and clears the saved choice. The same happens when the camera is busy or cannot be read.
+
+### Tracking log (for camera tests)
+
+The tracking log is a file of numbers. It is for a camera problem. It is only made when you open the page with `?debug`.
+
+In X-Ray mode with a camera, a button under the status line reads **Save the tracking log (numbers only)**. Press it to save the file. The browser downloads it as `gut-xray-tracking-log.json`. The folder depends on your browser's download settings. The page makes the file in the browser. Nothing is sent.
+
+The file holds these parts:
+
+- `points`: the tracker point numbers, in the order used by each row. They are 0 (nose), 7 and 8 (ears), 9 and 10 (mouth corners), 11 and 12 (shoulders), 13 and 14 (elbows), 15 and 16 (wrists), 17 to 22 (hand points), 23 and 24 (hips), 25 and 26 (knees) and 27 and 28 (ankles).
+- `stage`: the size of the picture in pixels, as `width` and `height`.
+- `rows`: one row for each camera picture that the trackers read. The page keeps up to 4000 rows. Each row has:
+  - `t`: the milliseconds since the page loaded.
+  - `points`: for each point in `points`, the list `[x, y, visibility]`, or `null` when the tracker gave no points. The values x and y are from 0 to 1, with y down. The values are rounded to three decimal places.
+  - `fit`: `found`, `fromHips`, `usedHips`, `sx` and `sy` (picture pixels for one cm), `ratio`, `yaw` and `roll` (radians), `jaw` (0 to 1), `hipScale` and `limbs` (the number of limb pieces tracked, 0 to 8).
+
+The file holds no picture. The positions describe where your body is in the picture, so treat the file as personal. You decide whether to share it.
+
+The rows stay in the page's memory until you reload or close the page. The page adds no rows in demo mode. After 4000 rows, the page adds no more rows. The button still saves the rows that it has.
 
 ### No camera mode
 
@@ -306,8 +356,8 @@ The test `marks the content as DRAFT, so that nobody ships it unreviewed without
 |---|---|---|---|---|
 | First argument to `serve.mjs` | `serve.mjs` | The port that the server listens on. For example `node serve.mjs 9000`. | No | 8124 |
 | `PORT` environment variable | `serve.mjs` | The port, when no first argument is given. | No | 8124 |
-| `?demo` in the address | `src/main.js` | Starts the demo with a simulated person and no camera. The simulated head tilts and the simulated jaw moves. | No | Off |
-| `?debug` in the address | `src/main.js` | Shows the tracker points and the fit numbers. Used in X-Ray mode. | No | Off |
+| `?demo` in the address | `src/main.js` | Starts the demo with a simulated person and no camera. The simulated head tilts, the simulated jaw moves, and the simulated shoulders leave the picture from 9 s to 14 s of every 20 s. | No | Off |
+| `?debug` in the address | `src/main.js` | Shows the tracker points. In X-Ray mode with a camera, it also shows the fit numbers in the status line. It adds the button that saves the tracking log. | No | Off |
 | Display settings | Browser local storage, key `gut-xray/display-v1` (`src/settings.js`) | Saves the display settings and the camera choice in this browser. | No | See "Display settings" |
 | `content/gut.json` | Project folder | All organ and condition text, sources, the notice and the DRAFT status. | Yes. The page stops without it. | None |
 | `data/meta.json` and `data/meshes.bin` | Project folder | Model data: meshes, label points, body anchor points and the condition sites. | Yes. The page stops without them. | None |
@@ -325,7 +375,7 @@ These rules are part of the design. Do not break them when you change the conten
 
 1. **No diagnosis and no treatment.** The page says so on the first screen, in the bottom bar and in each card.
 2. **No health data from the user.** The page asks no symptom question. It gives no result about the user. The display settings hold display values only (`src/settings.js`).
-3. **The camera picture stays on the device.** The video is not recorded and not sent.
+3. **The camera picture stays on the device.** The video is not recorded and not sent. The tracking log holds body point positions and fit numbers, not the picture. It is saved only when you press its button.
 4. **No product names and no product claims.** The page names no product.
 5. **Each health statement has a source.** Each organ and condition cites at least one source key in `content/gut.json`. `validateContent` in `src/content.js` stops the page when a rule is broken. The page then shows the first three problems.
 6. **Sources use https.** Each source key needs an https address. Each condition's hub link must start with `https://vancehealthhub.co.uk/`.
@@ -344,16 +394,16 @@ These rules are part of the design. Do not break them when you change the conten
 6. Read the `reviewNote` fields. A `reviewNote` records an open question for the clinician. No code reads it, and the page does not show it.
 7. When a clinician signs off, change the `reviewStatus` text at the top of `content/gut.json`. While the text starts with DRAFT, the page shows the draft mark in the bottom bar. After you change the text, the test `marks the content as DRAFT` fails. This is intended. Update that test on purpose, and record the sign-off with the change.
 
-The text that is not in `content/gut.json` is in `index.html` (the welcome text, the "Start here" text and the footer notes) and in `src/cards.js` (the card labels and the empty-card text). The tests do not check that text. A clinician must review it too.
+The text that is not in `content/gut.json` is in `index.html` (the welcome text, the boot-up screen text, the "Start here" text and the footer notes) and in `src/cards.js` (the card labels and the empty-card text). The tests do not check that text. A clinician must review it too.
 
 ## How it works
 
 - **`serve.mjs`**: a static file server. It listens on 127.0.0.1.
-- **`index.html`**: the page layout, the header, the stage, the side panel and the bottom bar. It loads `src/main.js` as a module. The import map sends `three` to `vendor/three.module.js`.
-- **`styles.css`**: the layout. It loads no other file.
-- **`src/main.js`**: start-up, the controls, the camera start and its fallback, organ and condition selection, touch and wheel handling, and the frame loop. The frame loop runs the pose tracker and the face tracker on each new camera picture. It starts the face tracker in the background, after the pose tracker loads.
+- **`index.html`**: the page layout, the header, the stage, the boot-up screen, the side panel and the bottom bar. It loads `src/main.js` as a module. The import map sends `three` to `vendor/three.module.js`.
+- **`styles.css`**: the layout and the boot-up screen. It loads no other file.
+- **`src/main.js`**: start-up, the controls, the camera start and its fallback, organ and condition selection, touch and wheel handling, the boot-up screen, the tracking log and the frame loop. The frame loop runs the pose tracker and the face tracker on each new camera picture. It starts the face tracker in the background, after the pose tracker loads.
 - **`src/config.js`**: fixed values. `MESHES` lists every mesh that is drawn, with the flags `head` and `jaw`. `POSE` holds the tracker point numbers, including the ears and the mouth corners. `LIMBS` holds the two pieces of each arm and each leg. `POSE_MODEL` and `FACE_MODEL` are the model paths.
-- **`src/body.js`**: the body follower. It finds the trunk, the turn, the head tilt, the arms and the legs in each camera picture. It also holds the jaw value and moves it toward the value from the face tracker.
+- **`src/body.js`**: the body follower. It finds the trunk, the turn, the head tilt, the arms and the legs in each camera picture. When the shoulders are not usable, it gives the fit from the hips. It also holds the jaw value and moves it toward the value from the face tracker.
 - **`src/face.js`**: the face tracker. It loads the face model, makes the square crop around the face, and reads the `jawOpen` score.
 - **`src/geometry.js`**: pure math for the fit, the turn, the head tilt and the smoothing.
 - **`src/stage.js`**: the three.js scene. In X-Ray mode, a flat camera works in picture pixels. The skull and the mouth meshes sit in a head group. The head group tilts about the `neck` anchor. The jaw meshes sit in a jaw group inside the head group. The jaw group turns about the `jawPivot` anchor. In No camera mode, a perspective camera orbits the model.
@@ -363,7 +413,7 @@ The text that is not in `content/gut.json` is in `index.html` (the welcome text,
 - **`src/cameras.js`**: the camera list, the saved choice and the camera request. Pure functions.
 - **`src/settings.js`**: the display settings schema, the checks and the storage.
 - **`src/trackers.js`**: loads the pose (body) tracker from `vendor/mediapipe` and reads its result.
-- **`src/demo.js`**: the simulated person for `?demo`. The simulated person has a tilting head and a moving jaw.
+- **`src/demo.js`**: the simulated person for `?demo`. The simulated person has a tilting head, a moving jaw, and shoulders that leave the picture from 9 s to 14 s of every 20 s. That phase shows the hip fit.
 - **`src/meshdata.js`**: reads one mesh from `data/meshes.bin`.
 
 ## The data
@@ -401,7 +451,7 @@ The last block in `data/meta.json` ends at byte 3,291,912. That is the expected 
 - `meshes`: the list of meshes. Each entry has `name`, `nv`, `ni`, `min` (3 values), `size` (3 values), `offV` and `offI`.
 - `labels`: one label point for each of the 39 meshes, and one for the anus. Each value is an x, y, z point in cm.
 - `anchors`: body points in cm.
-  - `shoulderL`, `shoulderR`, `elbowL`, `elbowR`, `wristL`, `wristR`, `hipL`, `hipR`, `kneeL`, `kneeR`, `ankleL` and `ankleR` are the joint centres. The follower uses them to place the body in X-Ray mode.
+  - `shoulderL`, `shoulderR`, `elbowL`, `elbowR`, `wristL`, `wristR`, `hipL`, `hipR`, `kneeL`, `kneeR`, `ankleL` and `ankleR` are the joint centres. The follower uses them to place the body in X-Ray mode. The hip fit uses the shoulder centres to place the shoulders from the hips.
   - `mouth` is a point at the mouth, from the tongue mesh. The demo uses it.
   - `neck` is the top of the spine: the top 1.5% of the spine mesh, by height. It is the pivot of the head tilt.
   - `jawPivot` is the jaw joint: the middle of the two jaw joints (condyles) of the lower jaw. It is the pivot of the jaw.
@@ -451,7 +501,7 @@ The dataset has no separate sigmoid colon. The script cuts the descending colon 
 - `cameras.test.js`: the camera list, the saved choice and the camera request.
 - `config.test.js`: the fixed values in `src/config.js`, the `head` and `jaw` flags of the meshes, and the jaw anchors in `data/meta.json`.
 - `meshdata.test.js`: the decoder. It also checks that `data/meshes.bin` matches `data/meta.json`, and that every mesh the page draws exists.
-- `body.test.js`: the body fit on the simulated pose, the hip rules, the smoothing, the head tilt, the jaw, the arms and the legs.
+- `body.test.js`: the body fit on the simulated pose, the hip rules, the hip fit when the shoulders are out of view, the hip scale, the smoothing, the limit on the turn speed, the head tilt, the jaw, the arms and the legs.
 - `face.test.js`: the face crop, the mapping of the `jawOpen` score, and the reading of the face tracker result. It does not load the model.
 - `demo.test.js`: the simulated pose, the head tilt and the jaw of the demo. It also checks that the follower reads the demo head tilt.
 - `geometry.test.js`: the math helpers.
@@ -462,22 +512,26 @@ The dataset has no separate sigmoid colon. The script cuts the descending colon 
 
 - The build script `tools/build_meshes.py`. No test runs it.
 - The page itself: the layout, the controls, the cards and the labels.
+- The boot-up screen and the tracking log.
 - The 3D rendering and the shaders.
-- The camera and the body tracker with a real person.
+- The camera and the body tracker with a real person, including the hip fit.
 - The face tracker with a real face. `loadFaceTracker` in `src/face.js` is not run by any test.
 
 ### Checks in the browser
 
-Open `?demo`. Check the picture, the labels, the sliders, the head tilt, the jaw and the touch selection. The demo shows a simulated person, so the fit is known. The browser console shows `window.__gut`, which exists only in demo mode.
+Open `?demo`. Check the picture, the labels, the sliders, the head tilt, the jaw and the touch selection. The demo shows a simulated person, so the fit is known. The shoulders leave the picture from 9 s to 14 s of every 20 s. Check the picture in that phase for the hip fit. The status line does not change in demo mode, so it does not show the hip fit message. The browser console shows `window.__gut`, which exists only in demo mode.
 
 ## Known limits and open items
+
+Nothing in this section is verified with a real camera. The hip fit, the head tilt, the jaw and the boot-up screen have not been run with a real person on a real camera.
 
 **Not verified with a real camera**
 
 - The fit, the arms and the legs. No one has run X-Ray mode with a real camera on this version.
+- The hip fit. No one has run it with a real camera. The standing-close case was seen in a user recording. It was not measured with logged tracker values.
 - The head tilt. The direction, the size and the stability of the tilt are not checked on a real person.
 - The jaw. The `jawOpen` score on a real open mouth, and the speed of the jaw, are not checked.
-- The face crop at a distance. A small face gives a small crop. The crop is at least 112 camera pixels, and the page scales it up to 256 pixels. That may not be enough for the face tracker.
+- The face crop at a distance. A small face gives a small crop. The crop is at least 112 camera pixels, and the page scales it up to 256 pixels. That may not be enough for the face tracker. With the hip fit, the crop still uses the shoulder points, and those points can be guesses outside the picture.
 - The frame rate on a real laptop, with the pose tracker and the face tracker both running.
 - The direction of the body turn. The demo and the follower use the same convention, so the tests cannot find a wrong sign. If the model turns the wrong way, change the sign in both `src/body.js` and `src/demo.js`.
 - Stability after a person stands up. Possible causes, from a code review: shoulders at the top edge of the picture, hips at the bottom edge, noise in the turn, and a small amplification of noise in turns between 5 and 9 degrees.
@@ -487,7 +541,7 @@ Open `?demo`. Check the picture, the labels, the sliders, the head tilt, the jaw
 **Accepted limits**
 
 - A strip of skin behind each shoulder stays on the trunk when the arm moves. The cut at the shoulder is straight.
-- The hips set only the height. A lean to one side is not followed.
+- With the shoulders in view, the hips set only the height. The lean of the trunk is not followed. The hip fit uses the hip line for the rotation. It does not measure the lean of the trunk separately.
 - The head moves only in the picture plane. The page does not follow a nod or a turn of the head.
 - The head tilt divides the width of the ear line and of the shoulder line by the cosine of the body turn (at most 2x), so a turn does not look like a tilt. This is not checked with a real camera.
 - The jaw has one opening value. It does not move sideways. The teeth do not move apart one by one.
@@ -497,6 +551,9 @@ Open `?demo`. Check the picture, the labels, the sliders, the head tilt, the jaw
 - The sigmoid colon is a cut of the descending colon at -14 cm. It is a judgement, not a measured structure.
 - Some pouch markers can sit a little inside the bowel wall.
 - The model is one adult from the dataset. The dataset release notes say that it can contain errors.
+- The hand is part of the lower arm piece. Its size follows the forearm fit, so it is smaller than a real hand held close to the camera. The follower reads no hand points (17 to 22). The hand has no finger tracking.
+- The skull does not turn with your head. It only tilts. See "The head".
+- The head size can differ from your real head by about 10 to 15 percent. This is an estimate. It was not measured.
 
 **Health content**
 
@@ -506,7 +563,7 @@ Open `?demo`. Check the picture, the labels, the sliders, the head tilt, the jaw
 
 **Before the page goes on the VANCE Health Hub**
 
-1. Camera tests pass on a laptop and on a phone. The tests include the head tilt, the jaw and the frame rate.
+1. Camera tests pass on a laptop and on a phone. The tests include the head tilt, the jaw, the hip fit, the boot-up screen and the frame rate.
 2. A clinician reviews the content and the pictures.
 3. VANCE regulatory staff confirm that the tool is outside the medical device rules.
 4. The licence of the MediaPipe files in `vendor/mediapipe/` is confirmed. This covers the pose model and the face model.
@@ -543,9 +600,10 @@ These messages come from the code. The text in brackets is the cause that the co
 - **"Could not start the camera (...). This is the view with no camera."**: the camera failed. The text "this browser does not give a camera to this page" means that the browser has no camera API for this page.
 - **"Could not start the body tracker (...). This is the view with no camera."**: the MediaPipe pose files did not load. Check that `vendor/mediapipe/` is complete.
 - **"The camera stopped. This is the view with no camera."**: the camera was unplugged, or its permission was removed, during X-Ray mode.
-- **"No person found. Stand back so that the camera can see your shoulders and your hips."**: the tracker does not see both shoulders with enough confidence. Stand back, and check the light.
+- **"No person found. Stand back so that the camera can see your shoulders and your hips."**: the tracker does not see both shoulders, and does not see both hips, with enough confidence. Either pair is enough. Stand back, and check the light.
 - **"Tracking your shoulders. Stand back to show your hips for a better fit."**: the hips are not visible. The fit uses the shoulders only. It is less exact.
-- **No message, and the jaw stays closed.** This happens when the face tracker fails to load, or when the camera does not see a nose with at least 50% certainty. The rest of X-Ray mode works. Check that `vendor/mediapipe/face_landmarker.task` is in place and complete. Check that the camera sees your face. The page tries to load the face tracker again the next time you select X-Ray.
+- **"Tracking your hips. Your shoulders are out of the picture. Stand back to show the whole body."**: this is not an error. The shoulders are out of the picture, and the hips give the fit. The hip fit is not tested with a real camera.
+- **No message, and the jaw stays closed.** This happens when the face tracker fails to load, or when the camera does not see a nose with at least 50% certainty, or when a shoulder point is missing. The rest of X-Ray mode works. Check that `vendor/mediapipe/face_landmarker.task` is in place and complete. Check that the camera sees your face. The page tries to load the face tracker again the next time you start X-Ray mode.
 - **"The picture stopped with an error: ..."**: a run-time error. The message gives the cause.
 - **`Mesh "<name>": data is outside the buffer`**, **`... index count is not a multiple of 3`** or **`... index N has no vertex`**: `data/meshes.bin` does not match `data/meta.json`. Restore both files, or run the build again.
 - **`MISSING <name> [...]`** (build output): the archive does not have these element files. The script builds the mesh without them. Check that both zip files are in the archive folder.

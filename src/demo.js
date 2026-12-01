@@ -19,6 +19,12 @@ export function demoArmAngles(seconds) {
   return { shoulder: 0.45 + 0.35 * Math.sin(seconds * 0.9), elbow: 0.5 + 0.4 * Math.sin(seconds * 1.3 + 1) };
 }
 
+// True while the simulated person stands close to the camera: from 9 s to 14 s of every 20 s (the shoulders are out of the picture).
+export function demoStandsClose(seconds) {
+  const phase = ((seconds % 20) + 20) % 20;
+  return phase >= 9 && phase < 14;
+}
+
 // The tilt of the simulated head (rad, positive turns the top of the head to the person's right) and the opening of
 // the simulated mouth (0 to 1). Tests compare the follower's result with these.
 export function demoHeadRoll(seconds) {
@@ -53,6 +59,11 @@ export function demoPose(seconds, anchors, width, height) {
   };
   put(POSE.shoulderL, anchors.shoulderL);
   put(POSE.shoulderR, anchors.shoulderR);
+  if (demoStandsClose(seconds)) {
+    // A person who stands close to the camera: the shoulders are above the picture. The tracker still gives points
+    // for them (it guesses), a little above the top edge and with a low visibility.
+    for (const index of [POSE.shoulderL, POSE.shoulderR]) landmarks[index] = { ...landmarks[index], y: -0.12, visibility: 0.35 };
+  }
   put(POSE.hipL, anchors.hipL);
   put(POSE.hipR, anchors.hipR);
   // Legs: knees and ankles at their model places (a person who stands straight). At this scale they are

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { demoPose, demoPlacement, demoHeadRoll, demoJaw } from "../src/demo.js";
+import { demoPose, demoPlacement, demoHeadRoll, demoJaw, demoStandsClose } from "../src/demo.js";
 import { createBodyFollower } from "../src/body.js";
 import { POSE } from "../src/config.js";
 import { bodyYaw } from "../src/geometry.js";
@@ -189,5 +189,83 @@ describe("createBodyFollower head roll follows demoHeadRoll", () => {
     body.follow(later.landmarks, later.world, 10000, W, H);
     assert.ok(Math.abs(body.state.headRoll - demoHeadRoll(-2)) < ROLL_TOL,
       `roll was ${body.state.headRoll}, demo ${demoHeadRoll(-2)}`);
+  });
+});
+
+describe("demoStandsClose", () => {
+  it("is true at 9 s, when the person starts to stand close", () => {
+    assert.equal(demoStandsClose(9), true);
+  });
+
+  it("is false just before 9 s", () => {
+    assert.equal(demoStandsClose(8.99), false);
+  });
+
+  it("is true just before 14 s", () => {
+    assert.equal(demoStandsClose(13.99), true);
+  });
+
+  it("is false at 14 s, when the person steps back", () => {
+    assert.equal(demoStandsClose(14), false);
+  });
+
+  it("repeats every 20 s: true at 29 s and false at 34 s", () => {
+    assert.equal(demoStandsClose(29), true);
+    assert.equal(demoStandsClose(34), false);
+  });
+
+  it("is true at -11 s, which is 9 s into the 20 s cycle", () => {
+    assert.equal(demoStandsClose(-11), true);
+  });
+});
+
+describe("demoPose when the person stands close", () => {
+  it("puts both shoulders above the picture with a visibility of 0.35 at 11 s", () => {
+    const { landmarks } = demoPose(11, ANCHORS, W, H);
+    const shoulders = [landmarks[POSE.shoulderL], landmarks[POSE.shoulderR]];
+    assert.deepStrictEqual(shoulders.map((point) => point.y), [-0.12, -0.12]);
+    assert.deepStrictEqual(shoulders.map((point) => point.visibility), [0.35, 0.35]);
+  });
+
+  it("keeps both shoulders in view with a visibility of 1 at 8 s", () => {
+    const { landmarks } = demoPose(8, ANCHORS, W, H);
+    assert.deepStrictEqual([landmarks[POSE.shoulderL].visibility, landmarks[POSE.shoulderR].visibility], [1, 1]);
+  });
+
+  it("keeps both hips in view with a visibility of 1 at 11 s", () => {
+    const { landmarks } = demoPose(11, ANCHORS, W, H);
+    assert.deepStrictEqual([landmarks[POSE.hipL].visibility, landmarks[POSE.hipR].visibility], [1, 1]);
+  });
+});
+
+// The hip fit must reproduce the demo placement at 11 s. The model's hip line is tilted about 0.0043 rad against its
+// shoulders, which moves the fit's x by about 0.6 px, so x is not compared here. The width scale and the vertical place are.
+describe("createBodyFollower on the demo when the person stands close", () => {
+  // Frames: 5 s (shoulders in view, not the first frame), 8 s (shoulders in view), then 11 s (shoulders above the picture).
+  function followToEleven() {
+    const body = createBodyFollower(ANCHORS);
+    const early = demoPose(5, ANCHORS, W, H);
+    body.follow(early.landmarks, early.world, 0, W, H);
+    const middle = demoPose(8, ANCHORS, W, H);
+    body.follow(middle.landmarks, middle.world, 3000, W, H);
+    const close = demoPose(11, ANCHORS, W, H);
+    body.follow(close.landmarks, close.world, 3000, W, H);
+    return body;
+  }
+
+  it("uses the hips at 11 s", () => {
+    assert.equal(followToEleven().state.fromHips, true);
+  });
+
+  it("gives the demo width scale at 11 s, within 0.01 px per cm", () => {
+    const place = demoPlacement(11, W, H);
+    const body = followToEleven();
+    assert.ok(Math.abs(body.state.sx - Math.hypot(place.a, place.b)) < 0.01, `sx was ${body.state.sx}, demo ${Math.hypot(place.a, place.b)}`);
+  });
+
+  it("gives the demo vertical place at 11 s, within 0.1 px", () => {
+    const place = demoPlacement(11, W, H);
+    const body = followToEleven();
+    assert.ok(Math.abs(body.state.fit.ty - place.ty) < 0.1, `ty was ${body.state.fit.ty}, demo ${place.ty}`);
   });
 });
