@@ -19,6 +19,9 @@ export function demoArmAngles(seconds) {
   return { shoulder: 0.45 + 0.35 * Math.sin(seconds * 0.9), elbow: 0.5 + 0.4 * Math.sin(seconds * 1.3 + 1) };
 }
 
+// How much larger the simulated hand is than the arm (a hand held close to the camera). The follower must draw the hand at this size.
+export const DEMO_HAND_SCALE = 1.5;
+
 // True while the simulated person stands close to the camera: from 9 s to 14 s of every 20 s (the shoulders are out of the picture).
 export function demoStandsClose(seconds) {
   const phase = ((seconds % 20) + 20) % 20;
@@ -94,6 +97,14 @@ export function demoPose(seconds, anchors, width, height) {
       const wrist = swing(swing(move(anchors["wrist" + side]), shoulder, sign * angles.shoulder), elbow, sign * angles.elbow);
       put(POSE["elbow" + side], elbow, false);
       put(POSE["wrist" + side], wrist, false);
+      // The hand points (the index finger and the little finger) are at the knuckles of the model's hand, but the hand is
+      // DEMO_HAND_SCALE times larger than the arm, like a hand that is held close to the camera.
+      if (anchors["knuckle" + side]) {
+        const knuckle = swing(swing(move(anchors["knuckle" + side]), shoulder, sign * angles.shoulder), elbow, sign * angles.elbow);
+        const big = [wrist[0] + (knuckle[0] - wrist[0]) * DEMO_HAND_SCALE, wrist[1] + (knuckle[1] - wrist[1]) * DEMO_HAND_SCALE, knuckle[2]];
+        put(POSE["pinky" + side], big, false);
+        put(POSE["index" + side], big, false);
+      }
     }
   }
   return { landmarks, world };

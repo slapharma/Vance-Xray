@@ -1,6 +1,6 @@
 // Follows the body in Mirror mode: finds where the trunk and the arms are in the picture and smooths the result.
 // Pure math, no browser and no three.js dependency.
-import { POSE, HIP_VISIBILITY, LIMBS, ARM_PIECES } from "./config.js";
+import { POSE, HIP_VISIBILITY, LIMBS, ARM_PIECES, HAND_SCALE_LIMITS } from "./config.js";
 import { blendFactor, bodyYaw, clamp, quietSmallAngle, segmentFit, solveTrunkFit, turnedXY } from "./geometry.js";
 
 // The trunk fit is smoothed with a time that depends on how far the fit has to move (like a One Euro filter):
@@ -39,6 +39,10 @@ const ARM_START = { visibility: 0.4, margin: 0 };
 const ARM_KEEP = { visibility: 0.2, margin: 0.05 };
 const ARM_HOLD = 350;      // ms. An arm that the tracker lost stays in its last pose for this time, then goes to its rest place.
 const ARM_MIN_SCALE = 0.6; // an arm piece is not drawn thinner than this part of the trunk scale
+const HAND_KEEP_CM = 1.5;   // the hand keeps its own fit down to this length (a hand at the start length does not flip)
+const HAND_TURN_LIMIT = 1.4; // rad (80 degrees). The hand does not turn farther from the forearm than this.
+const HAND_TIME = 200;      // ms. The hand turns about the wrist and is measured by two close points, so it is smoothed longer than the trunk.
+const HAND_MIN_CM = 2.5;    // a hand piece shorter than this (wrist to knuckles, in cm of the person) points at the camera: its direction is noise
 const ARM_MIN_LENGTH = 0.3; // a segment shorter than this part of its full length points at the camera: its direction is not measurable
 
 const AFFINE_KEYS = ["xx", "xy", "yx", "yy", "tx", "ty"];
@@ -78,7 +82,7 @@ export function createBodyFollower(anchors) {
   // A limb can be followed only when the model has its anchors (the arms always, the legs from the second mesh build).
   const limbs = LIMBS.filter((limb) => [limb.rootAnchor, limb.midAnchor, limb.endAnchor].every((name) => Array.isArray(anchors[name])));
   // Per limb: was the mid / end joint in use in the last frame, and for how long has the limb been lost.
-  const armMemory = limbs.map(() => ({ elbow: false, wrist: false, lostMs: 0 }));
+  const armMemory = limbs.map(() => ({ elbow: false, wrist: false, hand: false, lostMs: 0 }));
 
   // The model's two shoulder joints are not at exactly the same depth. This is the angle of their line
   // when the model faces the camera (world depth grows away from the camera, model z grows toward it).
@@ -264,8 +268,8 @@ export function createBodyFollower(anchors) {
       if (!elbowSeen) {
         // Lost: hold the last pose for a short time, then let the arm go to its rest place on the trunk.
         memory.lostMs = first ? ARM_HOLD : memory.lostMs + Math.max(0, elapsedMs);
-        memory.elbow = false; memory.wrist = false;
-        if (memory.lostMs >= ARM_HOLD) { setArm(upperName, null); setArm(lowerName, null); }
+        memory.elbow = false; memory.wrist = false; memory.hand = false;
+        if (memory.lostMs >= ARM_HOLD) { setArm(upperName, null); setArm(lowerName, null); if (limb.hand) setArm(limb.hand, null); }
         continue;
       }
       const fresh = first || !memory.elbow || !state.arms[upperName];
@@ -293,6 +297,53 @@ export function createBodyFollower(anchors) {
       const changed = fresh || memory.wrist !== wristSeen;
       if (lower) setArm(lowerName, lower, k, changed);
       else if (!wristSeen && state.arms[upperName]) setArm(lowerName, state.arms[upperName], k, changed);
+      // The hand piece goes from the wrist to the middle of the tracker's index finger and little finger points. So it has its
+      // own size and direction: a hand that is held close to the camera is larger than the arm, and an open hand does not
+      // point along the forearm. Without those points it follows the forearm.
+      if (limb.hand) {
+        const forearm = state.arms[lowerName];
+        let hand = null, fromPoints = false;
+        if (wristSeen && forearm && Array.isArray(anchors[limb.knuckleAnchor])) {
+          const pa = landmarks[limb.handPoints[0]], pb = landmarks[limb.handPoints[1]];
+          const rule = !first && memory.hand ? ARM_KEEP : ARM_START;
+          if (usable(pa, rule) && usable(pb, rule)) {
+            // The hand is rooted where the forearm piece ends, so the two pieces meet. (The forearm is not always exactly
+            // at the tracked wrist: a short forearm is held or scaled.)
+            const root = [forearm.a * mWrist[0] - forearm.b * mWrist[1] + forearm.tx, forearm.b * mWrist[0] + forearm.a * mWrist[1] + forearm.ty];
+            const a = toPixels(pa), b = toPixels(pb);
+            const knucklePx = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+            const mKnuckle = xy(anchors[limb.knuckleAnchor]);
+            const held = state.arms[limb.hand];
+            // A longer length is needed to start than to continue, so a hand at the limit does not flip between two sizes.
+            const lengthCm = distance(root, knucklePx) / Math.max(state.sx, 1e-6);
+            if (lengthCm >= (memory.hand ? HAND_KEEP_CM : HAND_MIN_CM)) {
+              const fit = segmentFit(mWrist, mKnuckle, root, knucklePx);
+              const forearmScale = Math.hypot(forearm.a, forearm.b), scale = fit ? Math.hypot(fit.a, fit.b) : 0;
+              if (fit && scale > 1e-9) {
+                // The size stays in a sane range of the forearm. The hand does not turn farther from the forearm than a wrist can.
+                const want = clamp(scale, forearmScale * HAND_SCALE_LIMITS[0], forearmScale * HAND_SCALE_LIMITS[1]);
+                const forearmAngle = Math.atan2(forearm.b, forearm.a);
+                let turn = Math.atan2(fit.b, fit.a) - forearmAngle;
+                turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+                const angle = forearmAngle + clamp(turn, -HAND_TURN_LIMIT, HAND_TURN_LIMIT);
+                const a2 = want * Math.cos(angle), b2 = want * Math.sin(angle);
+                hand = { a: a2, b: b2, tx: root[0] - (a2 * mWrist[0] - b2 * mWrist[1]), ty: root[1] - (b2 * mWrist[0] + a2 * mWrist[1]) };
+                fromPoints = true;
+              }
+            } else if (memory.hand && held) {
+              // The hand points at the camera: its direction is noise. It keeps its size and direction and stays on the wrist.
+              hand = { a: held.a, b: held.b, tx: root[0] - (held.a * mWrist[0] - held.b * mWrist[1]), ty: root[1] - (held.b * mWrist[0] + held.a * mWrist[1]) };
+              fromPoints = true;
+            }
+          }
+        }
+        if (!hand && forearm) hand = forearm;
+        // No smoothing across a change of what the hand follows (its own points, or the forearm). The hand turns about the wrist,
+        // and its points are close together, so it is smoothed longer than the trunk.
+        const kHand = first ? 1 : blendFactor(elapsedMs, HAND_TIME);
+        setArm(limb.hand, hand, fromPoints ? kHand : k, changed || memory.hand !== fromPoints || !state.arms[limb.hand]);
+        memory.hand = fromPoints;
+      }
       memory.elbow = true; memory.wrist = wristSeen; memory.lostMs = 0;
     }
 
@@ -316,7 +367,7 @@ export function createBodyFollower(anchors) {
     state.found = false;
     state.usedHips = false;
     state.ratio = 1;       // the next person can have a different trunk proportion
-    for (const memory of armMemory) { memory.elbow = false; memory.wrist = false; memory.lostMs = 0; }
+    for (const memory of armMemory) { memory.elbow = false; memory.wrist = false; memory.hand = false; memory.lostMs = 0; }
   }
 
   return { state, follow, setJaw, lose };

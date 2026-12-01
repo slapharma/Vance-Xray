@@ -7,7 +7,7 @@ import { loadPoseTracker, readPose } from "./trackers.js";
 import { demoPose, demoPlacement, demoJaw } from "./demo.js";
 import { loadFaceTracker, faceCrop, readJaw, FACE_SIZE } from "./face.js";
 import { validateContent, conditionPicture, organPicture, EMPTY_PICTURE } from "./content.js";
-import { meshesForPart, PART_LABEL_POINT } from "./config.js";
+import { meshesForPart, PART_LABEL_POINT, ARM_PIECES } from "./config.js";
 import { videoInputs, chosenCamera, cameraConstraints, cameraGone, cameraForgotten } from "./cameras.js";
 import { renderList, markSelected, renderOrganCard, renderConditionCard, renderEmptyCard } from "./cards.js";
 
@@ -383,7 +383,7 @@ function frame() {
     if (DEBUG && state.found) {
       const pieces = Object.values(state.arms).filter(Boolean).length;
       numbers = ` [width ${state.sx.toFixed(2)} px/cm, height ${state.sy.toFixed(2)} px/cm, proportion ${state.ratio.toFixed(2)}, `
-        + `turn ${Math.round(state.yaw * 57.3)} deg, limb pieces tracked ${pieces} of 8, hip fit ${state.fromHips ? "on" : "off"}]`;
+        + `turn ${Math.round(state.yaw * 57.3)} deg, limb pieces tracked ${pieces} of ${ARM_PIECES.length}, hip fit ${state.fromHips ? "on" : "off"}]`;
     }
     if (LOG && newPicture && LOG.length < LOG_LIMIT) LOG.push(logRow(now, view.lastPose, state));
     if (!state.found) setStatus("No person found. Stand back so that the camera can see your shoulders and your hips.", "bad");

@@ -1,10 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { demoPose, demoPlacement, demoHeadRoll, demoJaw, demoStandsClose } from "../src/demo.js";
+import { demoPose, demoPlacement, demoHeadRoll, demoJaw, demoStandsClose, DEMO_HAND_SCALE } from "../src/demo.js";
 import { createBodyFollower } from "../src/body.js";
 import { POSE } from "../src/config.js";
-import { bodyYaw } from "../src/geometry.js";
+import { applySimilarity2D, bodyYaw } from "../src/geometry.js";
 
 const meta = JSON.parse(readFileSync(new URL("../data/meta.json", import.meta.url), "utf8"));
 const ANCHORS = meta.anchors;
@@ -267,5 +267,54 @@ describe("createBodyFollower on the demo when the person stands close", () => {
     const place = demoPlacement(11, W, H);
     const body = followToEleven();
     assert.ok(Math.abs(body.state.fit.ty - place.ty) < 0.1, `ty was ${body.state.fit.ty}, demo ${place.ty}`);
+  });
+});
+
+// The hand pieces of the follower against the demo's hands. The demo puts the hand points at DEMO_HAND_SCALE times the arm.
+// Smoothing means the hand is only near the demo after a move, so the scale is checked after a settle (3 s, then 4 s after 1 s).
+// The knuckle is checked on the first frame at 4 s, where the fit has no smoothing and must be exact.
+describe("createBodyFollower hands against the demo", () => {
+  const pictureOf = (landmark) => [landmark.x * W, (1 - landmark.y) * H];
+  const scaleOf = (piece) => Math.hypot(piece.a, piece.b);
+
+  function settledAtFour() {
+    const body = createBodyFollower(ANCHORS);
+    const early = demoPose(3, ANCHORS, W, H);
+    body.follow(early.landmarks, early.world, 0, W, H);
+    const late = demoPose(4, ANCHORS, W, H);
+    body.follow(late.landmarks, late.world, 1000, W, H);
+    return body;
+  }
+
+  it("gives the left hand DEMO_HAND_SCALE times the left forearm within 1 percent after settling", () => {
+    const body = settledAtFour();
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio / DEMO_HAND_SCALE - 1) < 0.01, `ratio was ${ratio}, demo ${DEMO_HAND_SCALE}`);
+  });
+
+  it("gives the right hand DEMO_HAND_SCALE times the right forearm within 1 percent after settling", () => {
+    const body = settledAtFour();
+    const ratio = scaleOf(body.state.arms.armHandR) / scaleOf(body.state.arms.armLowerR);
+    assert.ok(Math.abs(ratio / DEMO_HAND_SCALE - 1) < 0.01, `ratio was ${ratio}, demo ${DEMO_HAND_SCALE}`);
+  });
+
+  it("puts the left hand exactly on the demo's left knuckle points at 4 s", () => {
+    const body = createBodyFollower(ANCHORS);
+    const { landmarks, world } = demoPose(4, ANCHORS, W, H);
+    body.follow(landmarks, world, 0, W, H);
+    const [kx, ky] = applySimilarity2D(body.state.arms.armHandL, ANCHORS.knuckleL[0], ANCHORS.knuckleL[1]);
+    const a = pictureOf(landmarks[POSE.pinkyL]), b = pictureOf(landmarks[POSE.indexL]);
+    const wantX = (a[0] + b[0]) / 2, wantY = (a[1] + b[1]) / 2;
+    assert.ok(Math.abs(kx - wantX) < 1e-6 && Math.abs(ky - wantY) < 1e-6, `knuckle was ${kx}, ${ky}, demo ${wantX}, ${wantY}`);
+  });
+
+  it("puts the right hand exactly on the demo's right knuckle points at 4 s", () => {
+    const body = createBodyFollower(ANCHORS);
+    const { landmarks, world } = demoPose(4, ANCHORS, W, H);
+    body.follow(landmarks, world, 0, W, H);
+    const [kx, ky] = applySimilarity2D(body.state.arms.armHandR, ANCHORS.knuckleR[0], ANCHORS.knuckleR[1]);
+    const a = pictureOf(landmarks[POSE.pinkyR]), b = pictureOf(landmarks[POSE.indexR]);
+    const wantX = (a[0] + b[0]) / 2, wantY = (a[1] + b[1]) / 2;
+    assert.ok(Math.abs(kx - wantX) < 1e-6 && Math.abs(ky - wantY) < 1e-6, `knuckle was ${kx}, ${ky}, demo ${wantX}, ${wantY}`);
   });
 });

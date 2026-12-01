@@ -79,7 +79,9 @@ def bone_parts(archive):
     }
     for side, word in (("L", "left"), ("R", "right")):
         parts["boneArmUpper" + side] = (["@%s humerus" % word], 2500)
-        parts["boneArmLower" + side] = (["@%s radius" % word, "@%s ulna" % word] + side_groups(archive, word, HAND_BONES), 6000)
+        parts["boneArmLower" + side] = (["@%s radius" % word, "@%s ulna" % word], 2500)
+        # The hand is its own piece: the app scales and turns it with the tracked hand points, not with the forearm.
+        parts["boneHand" + side] = (side_groups(archive, word, HAND_BONES), 4500)
         parts["boneLegUpper" + side] = (["@%s femur" % word], 3000)
         parts["boneLegLower" + side] = (["@%s tibia" % word, "@%s fibula" % word, "@%s patella" % word]
                                         + side_groups(archive, word, FOOT_BONES), 7000)
@@ -100,6 +102,19 @@ def tooth_parts(folder):
                 continue
             (lower if " lower " in cells[1] else upper).append(cells[2])
     return {"teeth": (sorted(set(upper)), 3500), "teethLower": (sorted(set(lower)), 3000)}
+
+
+def hand_knuckle(archive, word, wrist):
+    """The middle of the knuckles of the index finger and the little finger (the far ends of metacarpals II and V).
+    The pose tracker gives points for the index and the little finger of each hand: the app moves the hand piece so
+    that the wrist and this point meet those points. wrist: the wrist, in the same coordinates as the bones."""
+    ends = []
+    for name in ("second", "fifth"):
+        v = archive.load(archive.groups["%s %s metacarpal bone" % (word, name)][0])[0]
+        distance = np.linalg.norm(v - wrist, axis=1)
+        far = v[distance > distance.max() - 0.15 * (distance.max() - distance.min())]
+        ends.append(far.mean(axis=0))
+    return (ends[0] + ends[1]) / 2
 
 
 def top_centre(v, fraction, keep_back=True):
@@ -130,7 +145,8 @@ def segment_distance(points, a, b):
 
 
 def split_arm(v, f, shoulder, elbow, wrist):
-    """Finds the triangles of one arm in the skin mesh. Returns (is_upper_arm, is_forearm_and_hand), one flag per triangle."""
+    """Finds the triangles of one arm in the skin mesh. Returns (is_upper_arm, is_forearm, is_hand), one flag per triangle.
+    The hand is the part of the forearm piece that is past the wrist, along the line elbow - wrist."""
     centre = v[f].mean(axis=1)
     tip = wrist + (wrist - elbow) / np.linalg.norm(wrist - elbow) * HAND_LENGTH
     to_upper = segment_distance(centre, shoulder, elbow)
@@ -138,7 +154,10 @@ def split_arm(v, f, shoulder, elbow, wrist):
     side = np.sign(shoulder[0])
     outside = centre[:, 0] * side > abs(shoulder[0])          # farther from the middle of the body than the shoulder joint
     arm = outside & (np.minimum(to_upper, to_lower) < ARM_RADIUS)
-    return arm & (to_upper <= to_lower), arm & (to_upper > to_lower)
+    forearm = arm & (to_upper > to_lower)
+    axis = (wrist - elbow) / np.linalg.norm(wrist - elbow)
+    past_wrist = (centre - wrist) @ axis > 0
+    return arm & (to_upper <= to_lower), forearm & ~past_wrist, forearm & past_wrist
 
 
 class Archive:
@@ -330,6 +349,7 @@ def main():
     origin = (shoulder_l + shoulder_r + hip_l + hip_r) / 4.0
     elbow_l, elbow_r = low_end(probes["humerus_l"]), low_end(probes["humerus_r"])
     wrist_l, wrist_r = low_end(probes["radius_l"]), low_end(probes["radius_r"])
+    knuckle_l, knuckle_r = hand_knuckle(archive, "left", wrist_l), hand_knuckle(archive, "right", wrist_r)
     knee_l, knee_r = low_end(probes["femur_l"]), low_end(probes["femur_r"])
     ankle_l, ankle_r = low_end(probes["tibia_l"], 0.03), low_end(probes["tibia_r"], 0.03)
     # The jaw joint (middle of the two condyles of the mandible) is the pivot of the jaw.
@@ -352,12 +372,12 @@ def main():
             # The arm pieces are separate so that the app can move them with the person's arms. The legs are removed.
             in_arm = np.zeros(len(f), dtype=bool)
             for side, shoulder, elbow, wrist in (("L", shoulder_l, elbow_l, wrist_l), ("R", shoulder_r, elbow_r, wrist_r)):
-                upper, lower = split_arm(v, f, shoulder - origin, elbow - origin, wrist - origin)
-                for piece, flags in (("armUpper" + side, upper), ("armLower" + side, lower)):
+                upper, lower, hand = split_arm(v, f, shoulder - origin, elbow - origin, wrist - origin)
+                for piece, flags, target in (("armUpper" + side, upper, 1800), ("armLower" + side, lower, 1500), ("armHand" + side, hand, 1500)):
                     pv, pf = crop(v, f, lambda c, flags=flags: flags)
-                    pv, pf = simplify(pv, pf, 1800)
+                    pv, pf = simplify(pv, pf, target)
                     built[piece] = (smooth(pv, pf, 3), pf)
-                in_arm |= upper | lower
+                in_arm |= upper | lower | hand
             bottom = min(hip_l[1], hip_r[1]) - origin[1] - 9.0
             keep = ~in_arm & (v[f].mean(axis=1)[:, 1] > bottom)
             v, f = crop(v, f, lambda c: keep)
@@ -419,6 +439,8 @@ def main():
             "elbowR": (elbow_r - origin).round(3).tolist(),
             "wristL": (wrist_l - origin).round(3).tolist(),
             "wristR": (wrist_r - origin).round(3).tolist(),
+            "knuckleL": (knuckle_l - origin).round(3).tolist(),
+            "knuckleR": (knuckle_r - origin).round(3).tolist(),
             "kneeL": (knee_l - origin).round(3).tolist(),
             "kneeR": (knee_r - origin).round(3).tolist(),
             "ankleL": (ankle_l - origin).round(3).tolist(),

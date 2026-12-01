@@ -1635,3 +1635,501 @@ describe("createBodyFollower without knee and ankle anchors", () => {
     assert.equal(body.state.arms.legLowerR, null);
   });
 });
+
+// ---- Hand piece: from the wrist to the middle of the index and little-finger points ----
+
+const scaleOf = (piece) => Math.hypot(piece.a, piece.b);
+const onPiece = (piece, anchor) => applySimilarity2D(piece, anchor[0], anchor[1]);
+// The demo's hand points are at 1.5 times the arm (see DEMO_HAND_SCALE in demo.js). This gives a hand point at the wanted
+// ratio of the hand to the arm, by moving the demo point along its line from the wrist.
+const handAtRatio = (point, wrist, ratio) => ({
+  x: wrist.x + (point.x - wrist.x) * (ratio / 1.5), y: wrist.y + (point.y - wrist.y) * (ratio / 1.5), z: 0, visibility: 1,
+});
+// The demo with the elbow hidden: the arm is lost.
+const withElbowLost = () => {
+  const pose = demoPose(T, ANCHORS, W, H);
+  pose.landmarks[POSE.elbowL].visibility = 0;
+  return pose;
+};
+
+describe("createBodyFollower hand piece", () => {
+  it("draws the hand at 1.5 times the forearm when the hand points are the demo's", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 1.5) < EXACT, `ratio was ${ratio}`);
+  });
+
+  it("maps the model wrist onto the tracked wrist with the hand piece", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const [wx, wy] = onPiece(body.state.arms.armHandL, ANCHORS.wristL);
+    const [wantX, wantY] = tracked(landmarks[POSE.wristL]);
+    assert.ok(Math.abs(wx - wantX) < EXACT && Math.abs(wy - wantY) < EXACT, `wrist was ${wx}, ${wy}`);
+  });
+
+  it("maps the model knuckle onto the middle of the index and little-finger points", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    const demoPoint = landmarks[POSE.pinkyL];
+    // The little-finger point is 0.01 of the picture width right of the demo point, and the index point the same distance left.
+    // Their middle is the demo point. A hand that follows one of the two points alone is 8 px off that middle.
+    landmarks[POSE.pinkyL] = { x: demoPoint.x + 0.01, y: demoPoint.y, z: 0, visibility: 1 };
+    landmarks[POSE.indexL] = { x: demoPoint.x - 0.01, y: demoPoint.y, z: 0, visibility: 1 };
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const [kx, ky] = onPiece(body.state.arms.armHandL, ANCHORS.knuckleL);
+    const [wantX, wantY] = tracked(demoPoint);
+    assert.ok(Math.abs(kx - wantX) < EXACT && Math.abs(ky - wantY) < EXACT, `knuckle was ${kx}, ${ky}`);
+  });
+
+  it("clamps the hand to 2.2 times the forearm when the hand is 4 times the forearm", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.pinkyL] = handAtRatio(landmarks[POSE.pinkyL], landmarks[POSE.wristL], 4);
+    landmarks[POSE.indexL] = handAtRatio(landmarks[POSE.indexL], landmarks[POSE.wristL], 4);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 2.2) < EXACT, `ratio was ${ratio}`);
+  });
+
+  it("keeps the wrist on the tracked wrist when the hand is clamped to 2.2 times the forearm", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.pinkyL] = handAtRatio(landmarks[POSE.pinkyL], landmarks[POSE.wristL], 4);
+    landmarks[POSE.indexL] = handAtRatio(landmarks[POSE.indexL], landmarks[POSE.wristL], 4);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const [wx, wy] = onPiece(body.state.arms.armHandL, ANCHORS.wristL);
+    const [wantX, wantY] = tracked(landmarks[POSE.wristL]);
+    assert.ok(Math.abs(wx - wantX) < EXACT && Math.abs(wy - wantY) < EXACT, `wrist was ${wx}, ${wy}`);
+  });
+
+  it("clamps the hand to 0.7 times the forearm when the hand is 0.5 times the forearm", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.pinkyL] = handAtRatio(landmarks[POSE.pinkyL], landmarks[POSE.wristL], 0.5);
+    landmarks[POSE.indexL] = handAtRatio(landmarks[POSE.indexL], landmarks[POSE.wristL], 0.5);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 0.7) < EXACT, `ratio was ${ratio}`);
+  });
+
+  it("keeps the wrist on the tracked wrist when the hand is clamped to 0.7 times the forearm", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.pinkyL] = handAtRatio(landmarks[POSE.pinkyL], landmarks[POSE.wristL], 0.5);
+    landmarks[POSE.indexL] = handAtRatio(landmarks[POSE.indexL], landmarks[POSE.wristL], 0.5);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const [wx, wy] = onPiece(body.state.arms.armHandL, ANCHORS.wristL);
+    const [wantX, wantY] = tracked(landmarks[POSE.wristL]);
+    assert.ok(Math.abs(wx - wantX) < EXACT && Math.abs(wy - wantY) < EXACT, `wrist was ${wx}, ${wy}`);
+  });
+
+  it("draws a hand of 2 times the forearm as it is, because that is inside the limits", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.pinkyL] = handAtRatio(landmarks[POSE.pinkyL], landmarks[POSE.wristL], 2);
+    landmarks[POSE.indexL] = handAtRatio(landmarks[POSE.indexL], landmarks[POSE.wristL], 2);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 2) < EXACT, `ratio was ${ratio}`);
+  });
+
+  // A hand that is too short to start (under HAND_MIN_CM, 2.5 cm of the person) is not used, so it follows the forearm.
+  // 0.2 times the forearm is about 1.6 cm, so this hand never starts and never reaches the 0.7 limit.
+  it("follows the forearm when the hand is too short to start: 0.2 times the forearm (about 1.6 cm) is not used", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.pinkyL] = handAtRatio(landmarks[POSE.pinkyL], landmarks[POSE.wristL], 0.2);
+    landmarks[POSE.indexL] = handAtRatio(landmarks[POSE.indexL], landmarks[POSE.wristL], 0.2);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("draws the forearm's hand when the hand points are 1 px from the wrist", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    const [wx, wy] = tracked(landmarks[POSE.wristL]);
+    landmarks[POSE.pinkyL] = pictureLandmark(wx, wy + 1);
+    landmarks[POSE.indexL] = pictureLandmark(wx, wy + 1);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("does not use hand points that are 2.4 cm of the person from the wrist", () => {
+    const probe = createBodyFollower(ANCHORS);
+    const sample = demoPose(T, ANCHORS, W, H);
+    probe.follow(sample.landmarks, sample.world, 0, W, H);
+    const sx = probe.state.sx;
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    const [wx, wy] = tracked(landmarks[POSE.wristL]);
+    landmarks[POSE.pinkyL] = pictureLandmark(wx, wy + 2.4 * sx);
+    landmarks[POSE.indexL] = pictureLandmark(wx, wy + 2.4 * sx);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("uses hand points that are 2.6 cm of the person from the wrist, drawn at the 0.7 limit", () => {
+    const probe = createBodyFollower(ANCHORS);
+    const sample = demoPose(T, ANCHORS, W, H);
+    probe.follow(sample.landmarks, sample.world, 0, W, H);
+    const sx = probe.state.sx;
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    const [wx, wy] = tracked(landmarks[POSE.wristL]);
+    landmarks[POSE.pinkyL] = pictureLandmark(wx, wy + 2.6 * sx);
+    landmarks[POSE.indexL] = pictureLandmark(wx, wy + 2.6 * sx);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 0.7) < EXACT, `ratio was ${ratio}`);
+  });
+
+  it("draws the forearm's hand when the index point is missing", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.indexL] = undefined;
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+    assert.notStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("draws the forearm's hand when the pinky point has a visibility of 0.3, under the start rule of 0.4", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.pinkyL].visibility = 0.3;
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("draws the forearm's hand when the index point is outside the picture", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.indexL].x = 1.2;
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("draws the hand from the upper arm when the wrist is not seen", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.wristL].visibility = 0;
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armUpperL);
+  });
+
+  it("snaps the hand to its own points on the first frame that has them, with no smoothing", () => {
+    const body = createBodyFollower(ANCHORS);
+    const without = demoPose(T, ANCHORS, W, H);
+    without.landmarks[POSE.indexL] = undefined;
+    body.follow(without.landmarks, without.world, 0, W, H);
+    const withPoints = demoPose(T, ANCHORS, W, H);
+    body.follow(withPoints.landmarks, withPoints.world, 33, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 1.5) < EXACT, `ratio was ${ratio}, a smoothed hand would be near 1.1`);
+  });
+
+  it("snaps the hand back to the forearm on the first frame without points, with no smoothing", () => {
+    const body = createBodyFollower(ANCHORS);
+    const withPoints = demoPose(T, ANCHORS, W, H);
+    body.follow(withPoints.landmarks, withPoints.world, 0, W, H);
+    const without = demoPose(T, ANCHORS, W, H);
+    without.landmarks[POSE.indexL] = undefined;
+    body.follow(without.landmarks, without.world, 33, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("keeps the hand for 349 ms after the arm is lost", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const held = JSON.stringify(body.state.arms.armHandL);
+    const lost = withElbowLost();
+    body.follow(lost.landmarks, lost.world, 349, W, H);
+    assert.equal(JSON.stringify(body.state.arms.armHandL), held);
+  });
+
+  it("clears the hand once 350 ms have passed with the arm lost", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const lost = withElbowLost();
+    body.follow(lost.landmarks, lost.world, 349, W, H);
+    const lostMore = withElbowLost();
+    body.follow(lostMore.landmarks, lostMore.world, 1, W, H);
+    assert.equal(body.state.arms.armHandL, null);
+  });
+
+  it("keeps the hand from points at visibility 0.3 on the next frame when lose() was not called", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const weak = demoPose(T, ANCHORS, W, H);
+    weak.landmarks[POSE.pinkyL].visibility = 0.3;
+    weak.landmarks[POSE.indexL].visibility = 0.3;
+    body.follow(weak.landmarks, weak.world, 33, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 1.5) < EXACT, `ratio was ${ratio}`);
+  });
+
+  it("does not start the hand from points at visibility 0.3 after lose()", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    body.lose();
+    const weak = demoPose(T, ANCHORS, W, H);
+    weak.landmarks[POSE.pinkyL].visibility = 0.3;
+    weak.landmarks[POSE.indexL].visibility = 0.3;
+    body.follow(weak.landmarks, weak.world, 33, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("gives the left hand the left points: the left hand stays at 1.5 when only the right points are at 4", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.pinkyR] = handAtRatio(landmarks[POSE.pinkyR], landmarks[POSE.wristR], 4);
+    landmarks[POSE.indexR] = handAtRatio(landmarks[POSE.indexR], landmarks[POSE.wristR], 4);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 1.5) < EXACT, `ratio was ${ratio}`);
+  });
+
+  it("gives the right hand the right points: the right hand is clamped to 2.2 when the right points are at 4", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    landmarks[POSE.pinkyR] = handAtRatio(landmarks[POSE.pinkyR], landmarks[POSE.wristR], 4);
+    landmarks[POSE.indexR] = handAtRatio(landmarks[POSE.indexR], landmarks[POSE.wristR], 4);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const ratio = scaleOf(body.state.arms.armHandR) / scaleOf(body.state.arms.armLowerR);
+    assert.ok(Math.abs(ratio - 2.2) < EXACT, `ratio was ${ratio}`);
+  });
+
+  it("follows the forearm for the hand when the model has no knuckle anchors, and still follows the trunk", () => {
+    const body = createBodyFollower({ ...ANCHORS, knuckleL: undefined, knuckleR: undefined });
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    assert.equal(body.follow(landmarks, world, 0, W, H), true);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  // ---- Start and keep lengths, hold, root, turn limit and smoothing of the hand ----
+  // The hand length in cm of the person is the picture length from the forearm end to the middle of the two hand points, over sx.
+  // The model hand is 8.216 cm from the wrist to the knuckles, so a hand of ratio r is about 8.2 r cm long.
+  const HAND_TURN_LIMIT = 1.4; // rad. The limit in src/body.js.
+  const angleBetween = (p, q) => Math.atan2(Math.sin(p - q), Math.cos(p - q));
+  // Pixels for one cm of the person, as a fresh follower measures it on the demo.
+  const demoSx = () => {
+    const probe = createBodyFollower(ANCHORS);
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    probe.follow(landmarks, world, 0, W, H);
+    return probe.state.sx;
+  };
+  // Both hand points at one place: cm of the person above the tracked wrist (straight up in the picture).
+  const handPointsCm = (landmarks, cm, sx) => {
+    const [wx, wy] = tracked(landmarks[POSE.wristL]);
+    landmarks[POSE.pinkyL] = pictureLandmark(wx, wy + cm * sx);
+    landmarks[POSE.indexL] = pictureLandmark(wx, wy + cm * sx);
+  };
+  // Turns both hand points about the tracked wrist by the angle (rad, counter-clockwise in the picture, y up).
+  const turnHandPoints = (landmarks, angle) => {
+    const [wx, wy] = tracked(landmarks[POSE.wristL]);
+    const [px, py] = tracked(landmarks[POSE.pinkyL]);
+    const dx = px - wx, dy = py - wy;
+    const x = wx + dx * Math.cos(angle) - dy * Math.sin(angle);
+    const y = wy + dx * Math.sin(angle) + dy * Math.cos(angle);
+    landmarks[POSE.pinkyL] = pictureLandmark(x, y);
+    landmarks[POSE.indexL] = pictureLandmark(x, y);
+  };
+
+  it("does not start the hand from points 2.2 cm long on the first frame (between the keep and the start length)", () => {
+    const sx = demoSx();
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    handPointsCm(landmarks, 2.2, sx);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("does not start the hand from 2.2 cm points that come in after a frame without them", () => {
+    const sx = demoSx();
+    const body = createBodyFollower(ANCHORS);
+    const without = demoPose(T, ANCHORS, W, H);
+    without.landmarks[POSE.indexL] = undefined;
+    body.follow(without.landmarks, without.world, 0, W, H);
+    const withPoints = demoPose(T, ANCHORS, W, H);
+    handPointsCm(withPoints.landmarks, 2.2, sx);
+    body.follow(withPoints.landmarks, withPoints.world, 33, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("keeps the hand on its points at 2.0 cm once it has started", () => {
+    const sx = demoSx();
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const second = demoPose(T, ANCHORS, W, H);
+    handPointsCm(second.landmarks, 2.0, sx);
+    // A long frame time, so the smoothing has settled on the new hand size.
+    body.follow(second.landmarks, second.world, 5000, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 0.7) < EXACT, `ratio was ${ratio}, the forearm gives 1`);
+  });
+
+  it("keeps the hand on its points at 1.6 cm, just above the keep length, once it has started", () => {
+    const sx = demoSx();
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const second = demoPose(T, ANCHORS, W, H);
+    handPointsCm(second.landmarks, 1.6, sx);
+    // A long frame time, so the smoothing has settled on the new hand size.
+    body.follow(second.landmarks, second.world, 5000, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 0.7) < EXACT, `ratio was ${ratio}, the forearm gives 1`);
+  });
+
+  it("holds the hand's last size and direction when the hand points at the camera (1.4 cm, under the keep length)", () => {
+    const sx = demoSx();
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const held = { a: body.state.arms.armHandL.a, b: body.state.arms.armHandL.b };
+    const short = demoPose(T, ANCHORS, W, H);
+    handPointsCm(short.landmarks, 1.4, sx);
+    body.follow(short.landmarks, short.world, 33, W, H);
+    const after = body.state.arms.armHandL;
+    assert.equal(after.a, held.a);
+    assert.equal(after.b, held.b);
+  });
+
+  it("keeps the held hand on the forearm's wrist end when the hand points at the camera and the wrist moved", () => {
+    const sx = demoSx();
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const short = demoPose(T, ANCHORS, W, H);
+    const [wx, wy] = tracked(short.landmarks[POSE.wristL]);
+    short.landmarks[POSE.wristL] = pictureLandmark(wx + 10, wy);
+    handPointsCm(short.landmarks, 1.4, sx);
+    // A long frame time, so the smoothing has settled. While the wrist moves, the hand lags the forearm end by its own smoothing.
+    body.follow(short.landmarks, short.world, 5000, W, H);
+    const [handX, handY] = onPiece(body.state.arms.armHandL, ANCHORS.wristL);
+    const [forearmX, forearmY] = onPiece(body.state.arms.armLowerL, ANCHORS.wristL);
+    assert.ok(Math.abs(handX - forearmX) < EXACT && Math.abs(handY - forearmY) < EXACT, `hand wrist ${handX}, ${handY}, forearm end ${forearmX}, ${forearmY}`);
+  });
+
+  it("follows the forearm when the hand is 1.0 cm long and has never followed its points", () => {
+    const sx = demoSx();
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    handPointsCm(landmarks, 1.0, sx);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    assert.deepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+  });
+
+  it("roots the hand where the forearm ends, so the two pieces meet when the forearm is drawn at the minimum scale", () => {
+    const sx = demoSx();
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    const [ex, ey] = tracked(landmarks[POSE.elbowL]);
+    // The wrist is 3 px from the elbow. The forearm is far too short, so it is drawn at ARM_MIN_SCALE and its wrist end
+    // lands past the tracked wrist.
+    landmarks[POSE.wristL] = pictureLandmark(ex + 3, ey);
+    handPointsCm(landmarks, 4, sx);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const [forearmX, forearmY] = onPiece(body.state.arms.armLowerL, ANCHORS.wristL);
+    const [wx, wy] = tracked(landmarks[POSE.wristL]);
+    // The test only means something when the forearm end is far from the tracked wrist.
+    assert.ok(Math.hypot(forearmX - wx, forearmY - wy) > 10, `forearm end ${forearmX}, ${forearmY} is at the tracked wrist`);
+    assert.notDeepStrictEqual(body.state.arms.armHandL, body.state.arms.armLowerL);
+    const [handX, handY] = onPiece(body.state.arms.armHandL, ANCHORS.wristL);
+    assert.ok(Math.abs(handX - forearmX) < EXACT && Math.abs(handY - forearmY) < EXACT, `hand wrist ${handX}, ${handY}`);
+  });
+
+  it("clamps the hand's turn from the forearm to +1.4 rad when the hand points are turned 120 degrees", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    turnHandPoints(landmarks, (120 * Math.PI) / 180);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const hand = body.state.arms.armHandL, lower = body.state.arms.armLowerL;
+    const turn = angleBetween(Math.atan2(hand.b, hand.a), Math.atan2(lower.b, lower.a));
+    assert.ok(Math.abs(turn - HAND_TURN_LIMIT) < EXACT, `turn was ${turn}`);
+  });
+
+  it("clamps the hand's turn from the forearm to -1.4 rad when the hand points are turned -120 degrees", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    turnHandPoints(landmarks, (-120 * Math.PI) / 180);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const hand = body.state.arms.armHandL, lower = body.state.arms.armLowerL;
+    const turn = angleBetween(Math.atan2(hand.b, hand.a), Math.atan2(lower.b, lower.a));
+    assert.ok(Math.abs(turn + HAND_TURN_LIMIT) < EXACT, `turn was ${turn}`);
+  });
+
+  it("keeps the hand at 1.5 times the forearm when its turn is clamped", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    turnHandPoints(landmarks, (120 * Math.PI) / 180);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 1.5) < EXACT, `ratio was ${ratio}`);
+  });
+
+  it("does not change a hand turn of 60 degrees, which is inside the limit", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    turnHandPoints(landmarks, (60 * Math.PI) / 180);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 0, W, H);
+    const hand = body.state.arms.armHandL, lower = body.state.arms.armLowerL;
+    const turn = angleBetween(Math.atan2(hand.b, hand.a), Math.atan2(lower.b, lower.a));
+    assert.ok(Math.abs(turn - (60 * Math.PI) / 180) < EXACT, `turn was ${turn}`);
+  });
+
+  it("moves a hand that follows its points by the hand's own 200 ms time when the trunk is still", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const before = onPiece(body.state.arms.armHandL, ANCHORS.knuckleL);
+    const second = demoPose(T, ANCHORS, W, H);
+    second.landmarks[POSE.pinkyL] = handAtRatio(second.landmarks[POSE.pinkyL], second.landmarks[POSE.wristL], 2);
+    second.landmarks[POSE.indexL] = handAtRatio(second.landmarks[POSE.indexL], second.landmarks[POSE.wristL], 2);
+    body.follow(second.landmarks, second.world, 33, W, H);
+    const after = onPiece(body.state.arms.armHandL, ANCHORS.knuckleL);
+    const target = tracked(second.landmarks[POSE.pinkyL]);
+    // The step is measurable: the knuckle moves more than 1 px.
+    assert.ok(Math.hypot(target[0] - before[0], target[1] - before[1]) > 1, "the hand point did not move");
+    const f = 1 - Math.exp(-33 / 200);
+    const expectX = before[0] + f * (target[0] - before[0]);
+    const expectY = before[1] + f * (target[1] - before[1]);
+    assert.ok(Math.abs(after[0] - expectX) < EXACT && Math.abs(after[1] - expectY) < EXACT, `knuckle was ${after[0]}, ${after[1]}, want ${expectX}, ${expectY}`);
+  });
+
+  it("moves a hand that follows the forearm by the trunk's time toward the forearm, not by the hand's time", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(T, ANCHORS, W, H);
+    first.landmarks[POSE.indexL] = undefined;
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const before = onPiece(body.state.arms.armHandL, ANCHORS.knuckleL);
+    const second = demoPose(T, ANCHORS, W, H);
+    second.landmarks[POSE.indexL] = undefined;
+    const [wx, wy] = tracked(second.landmarks[POSE.wristL]);
+    second.landmarks[POSE.wristL] = pictureLandmark(wx + 10, wy);
+    body.follow(second.landmarks, second.world, 33, W, H);
+    const lowerAfter = onPiece(body.state.arms.armLowerL, ANCHORS.knuckleL);
+    const after = onPiece(body.state.arms.armHandL, ANCHORS.knuckleL);
+    // The forearm moved, so the test has a gap to measure.
+    assert.ok(Math.hypot(lowerAfter[0] - before[0], lowerAfter[1] - before[1]) > 1, "the forearm did not move");
+    const k = 1 - Math.exp(-33 / 150);
+    const expectX = before[0] + k * (lowerAfter[0] - before[0]);
+    const expectY = before[1] + k * (lowerAfter[1] - before[1]);
+    assert.ok(Math.abs(after[0] - expectX) < EXACT && Math.abs(after[1] - expectY) < EXACT, `knuckle was ${after[0]}, ${after[1]}, want ${expectX}, ${expectY}`);
+  });
+
+  it("puts the hand on its points at once on the first frame, whatever the frame time", () => {
+    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+    const body = createBodyFollower(ANCHORS);
+    body.follow(landmarks, world, 33, W, H);
+    const ratio = scaleOf(body.state.arms.armHandL) / scaleOf(body.state.arms.armLowerL);
+    assert.ok(Math.abs(ratio - 1.5) < EXACT, `ratio was ${ratio}`);
+  });
+});

@@ -18,9 +18,9 @@ describe("MESHES arm links", () => {
 });
 
 describe("ARM_PIECES", () => {
-  it("lists the eight limb pieces: two arms and two legs, upper and lower", () => {
+  it("lists the ten limb pieces: each arm has upper, lower and hand, and each leg has upper and lower", () => {
     assert.deepStrictEqual(ARM_PIECES, [
-      "armUpperL", "armLowerL", "armUpperR", "armLowerR",
+      "armUpperL", "armLowerL", "armHandL", "armUpperR", "armLowerR", "armHandR",
       "legUpperL", "legLowerL", "legUpperR", "legLowerR",
     ]);
   });
@@ -44,23 +44,62 @@ describe("LIMBS", () => {
   });
 });
 
+describe("LIMBS hands", () => {
+  const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+
+  it("gives each arm a hand piece and the legs no hand piece", () => {
+    assert.deepStrictEqual(LIMBS.map((limb) => limb.hand), ["armHandL", "armHandR", undefined, undefined]);
+  });
+
+  it("uses the pinky and index landmarks of its own side as the hand points", () => {
+    assert.deepStrictEqual(LIMBS[0].handPoints, [17, 19]);
+    assert.deepStrictEqual(LIMBS[1].handPoints, [18, 20]);
+  });
+
+  it("names the knuckle anchors in data/meta.json, one for each hand", () => {
+    assert.deepStrictEqual(LIMBS.map((limb) => limb.knuckleAnchor), ["knuckleL", "knuckleR", undefined, undefined]);
+    const missing = LIMBS.filter((limb) => limb.hand).map((limb) => limb.knuckleAnchor).filter((name) => !Array.isArray(meta.anchors[name]));
+    assert.deepStrictEqual(missing, []);
+  });
+
+  it("names the hand meshes in data/meta.json for both arms and both hand bones", () => {
+    const names = meta.meshes.map((entry) => entry.name);
+    const missing = ["armHandL", "armHandR", "boneHandL", "boneHandR"].filter((name) => !names.includes(name));
+    assert.deepStrictEqual(missing, []);
+  });
+
+  it("puts each knuckle anchor 6 to 12 cm from its wrist anchor", () => {
+    const lengths = LIMBS.filter((limb) => limb.hand).map((limb) => dist(meta.anchors[limb.knuckleAnchor], meta.anchors[limb.endAnchor]));
+    assert.equal(lengths.length, 2);
+    const outside = lengths.filter((length) => length < 6 || length > 12);
+    assert.deepStrictEqual(outside, []);
+  });
+
+  it("gives each hand piece a veil entry, an outline entry and a bone entry that move with it", () => {
+    assert.deepStrictEqual(MESHES.filter((entry) => entry.arm === "armHandL").map((entry) => entry.id), ["armHandLVeil", "armHandL", "boneHandL"]);
+    assert.deepStrictEqual(MESHES.filter((entry) => entry.arm === "armHandR").map((entry) => entry.id), ["armHandRVeil", "armHandR", "boneHandR"]);
+  });
+});
+
 describe("MESHES skeleton group", () => {
-  it("has the skull, the girdle and the eight limb bones", () => {
+  it("has the skull, the girdle, the eight limb bones and the two hand bones", () => {
     const skeleton = MESHES.filter((entry) => entry.group === "skeleton").map((entry) => entry.id);
     assert.deepStrictEqual(skeleton, [
       "ribs", "spine", "pelvis", "girdle", "skull",
       "boneArmUpperL", "boneArmLowerL", "boneArmUpperR", "boneArmLowerR",
       "boneLegUpperL", "boneLegLowerL", "boneLegUpperR", "boneLegLowerR",
+      "boneHandL", "boneHandR",
     ]);
   });
 
-  it("moves each limb bone with the piece of its own name", () => {
+  it("moves each limb bone with its own piece: the arm, leg and hand bones", () => {
     const bones = MESHES.filter((entry) => entry.id.startsWith("bone"));
     assert.deepStrictEqual(bones.map((entry) => [entry.id, entry.arm]), [
       ["boneArmUpperL", "armUpperL"], ["boneArmLowerL", "armLowerL"],
       ["boneArmUpperR", "armUpperR"], ["boneArmLowerR", "armLowerR"],
       ["boneLegUpperL", "legUpperL"], ["boneLegLowerL", "legLowerL"],
       ["boneLegUpperR", "legUpperR"], ["boneLegLowerR", "legLowerR"],
+      ["boneHandL", "armHandL"], ["boneHandR", "armHandR"],
     ]);
   });
 });

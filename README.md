@@ -14,7 +14,7 @@ Gut X-Ray is an educational picture of the digestive system, from the mouth to t
 
 You can use the page in two ways:
 
-- **X-Ray.** Your camera picture is shown. The digestive system and the skeleton are drawn on your body. The model follows your body. It also tilts the head and opens the jaw. If your shoulders leave the picture, it follows your hips.
+- **X-Ray.** Your camera picture is shown. The digestive system and the skeleton are drawn on your body. The model follows your body. It also tilts the head and opens the jaw. If your shoulders leave the picture, it follows your hips. Each arm has its own hand piece.
 - **No camera.** A 3D model of one adult is shown. You turn the model with your mouse or finger.
 
 You can select an organ to read what it does. You can select one of the seven Health Hub conditions to see how it can change the gut.
@@ -24,8 +24,8 @@ The folder and the project name are still `gut-explorer`. The page, the title an
 ## Status
 
 - The page is built and tested in demo mode. Open it with `?demo`. See "Run it".
-- The camera path has not been verified with a real camera. The fit, the hip fit, the arms, the legs, the head tilt, the jaw and the frame rate are not proven on a real person. See "Known limits and open items".
-- The head tilt, the jaw, the hip fit and the tracking log are new. Only the simulated person in demo mode and the unit tests check the head tilt, the jaw and the hip fit. In demo mode, the shoulders leave the picture from 9 s to 14 s of every 20 s, so the hip fit runs there. No test covers the tracking log or the boot-up screen.
+- The camera path has not been verified with a real camera. The fit, the hip fit, the arms, the hands, the legs, the head tilt, the jaw and the frame rate are not proven on a real person. See "Known limits and open items".
+- The head tilt, the jaw, the hip fit, the hands and the tracking log are new. Only the simulated person in demo mode and the unit tests check the head tilt, the jaw, the hip fit and the hands. In demo mode, the shoulders leave the picture from 9 s to 14 s of every 20 s, so the hip fit runs there. No test covers the tracking log or the boot-up screen.
 - All health text is a draft. No clinician has reviewed it.
 - The tool is not on the VANCE Health Hub yet.
 
@@ -61,7 +61,7 @@ The server listens on 127.0.0.1 only. Other computers and phones on your network
 | Address | What it shows |
 |---|---|
 | `http://localhost:8124/` | The page. Choose X-Ray or No camera. |
-| `http://localhost:8124/?demo` | A simulated person, with no camera. The head tilts and the jaw moves. The shoulders leave the picture from 9 s to 14 s of every 20 s. The status line says "Demo scene. No camera is in use." |
+| `http://localhost:8124/?demo` | A simulated person, with no camera. The head tilts, the jaw moves and the hands are drawn 1.5 times the forearm size. The shoulders leave the picture from 9 s to 14 s of every 20 s. The status line says "Demo scene. No camera is in use." |
 | `http://localhost:8124/?debug` | The page with the tracker points in the picture. In X-Ray mode, the status line also shows the fit numbers. A button saves the tracking log. Use it for camera tests. |
 
 `?demo` and `?debug` can be used together. In demo mode the page draws the simulated person, so the fit is known exactly. In demo mode the status line does not change after the start, so the fit numbers and the hip fit message do not show there.
@@ -101,7 +101,7 @@ The script stops with a `FileNotFoundError` when either text file is missing. It
 
 The second argument is the output folder. The script overwrites `meshes.bin` and `meta.json` in that folder without a backup.
 
-To read the shoulder, hip, elbow, wrist, knee and ankle positions, the jaw joint, the neck and the mesh bounds without writing files, add `--inspect` at the end of the command.
+To print the shoulder and hip centres, the origin and the bounds of each mesh without writing files, add `--inspect` at the end of the command. The script does not print the elbow, wrist, knee, ankle, jaw or neck positions in this mode.
 
 The archives are not in the project folder. At the time of writing they are in `C:\dev\gut-explorer-src\archive`.
 
@@ -149,9 +149,9 @@ In X-Ray mode, the page finds your body in each camera picture and moves the mod
 - **Hips** (tracker points 23 and 24). With the shoulders in view, the hips set only the height. The height is measured as a proportion of the width. The hips do not change the width or the position. The proportion moves slowly, over 250 ms. It stays when the hips leave the picture, so the model does not jump when the hips appear or disappear. With the shoulders out of view, the hips give the whole fit. See "The hip fit".
 - **Hip visibility.** The hips must be at least 50% sure, and inside the picture by 3%, to start. They can stay in use at 30% sure, and up to 5% outside the picture.
 - **Turn.** The turn of the body comes from the depth of the shoulders in the tracker's 3D result. With the hip fit, it comes from the depth of the hips. Turns smaller than about 9 degrees are made smaller still. Larger turns are used as they are. The turn is smoothed over 260 ms. The turn cannot change faster than 4 rad/s (about 230 degrees a second). A sudden jump in the tracker's depth is cut to that rate, so a guessed point cannot flip the model. The first picture of a person is not limited.
-- **Arms.** Each arm has two pieces. The upper arm goes from the shoulder to the elbow. The forearm and hand go from the elbow to the wrist. With the hip fit, the shoulder is the one that the hips give. If the wrist is not seen, the forearm continues the line of the upper arm. A very short piece, which points at the camera, keeps its last direction.
+- **Arms.** Each arm has three pieces. The upper arm goes from the shoulder to the elbow. The forearm goes from the elbow to the wrist. The hand goes from the end of the forearm to the middle of two finger points. It has its own size and direction. See "The hand". With the hip fit, the shoulder is the one that the hips give. If the wrist is not seen, the forearm continues the line of the upper arm, and the hand follows the forearm. A very short piece, which points at the camera, keeps its last direction.
 - **Legs.** Each leg has two pieces. The upper leg goes from the hip to the knee. The lower leg and foot go from the knee to the ankle. The leg needs a visible hip. The knee and ankle use the same visibility rules as the elbow and wrist.
-- **Lost limbs.** A limb that the tracker loses keeps its last pose for 350 ms. Then it returns to its place on the trunk.
+- **Lost limbs.** A limb that the tracker loses keeps its last pose for 350 ms. Then it returns to its place on the trunk. A hand is lost with its arm, and it follows the same 350 ms rule.
 - **Lost body.** When the body is lost, the page keeps the last fit for 400 ms. After that the body is hidden, and the status line says that no person is found.
 
 ### The hip fit
@@ -177,7 +177,36 @@ The status line shows one of these messages:
 - "Tracking your hips. Your shoulders are out of the picture. Stand back to show the whole body." The hips give the fit.
 - "No person found. Stand back so that the camera can see your shoulders and your hips." Neither the shoulders nor the hips are usable.
 
-With `?debug`, the status line also shows the width scale, the height scale, the proportion, the turn in degrees, the number of limb pieces that are tracked, out of 8, and whether the hip fit is on or off. The numbers follow the status text in X-Ray mode with a camera. They are not shown when no person is found. The status line does not show the head tilt or the jaw.
+With `?debug`, the status line also shows the width scale, the height scale, the proportion, the turn in degrees, the number of limb pieces that are tracked, and whether the hip fit is on or off. The count reads "limb pieces tracked N of 10". The total is `ARM_PIECES.length` in `src/config.js`. It counts the three pieces of each arm and the two pieces of each leg, so N runs from 0 to 10. The numbers follow the status text in X-Ray mode with a camera. They are not shown when no person is found. The status line does not show the head tilt or the jaw.
+
+### The hand
+
+Each hand is a separate piece. It is not part of the forearm piece. It has its own size and direction, so a hand that is close to the camera can look larger than the forearm.
+
+None of this hand behaviour is verified with a real camera.
+
+The hand follows two tracker points, and the wrist:
+
+- **Left hand:** the little-finger point (17) and the index-finger point (19).
+- **Right hand:** the little-finger point (18) and the index-finger point (20).
+
+The hand goes from the end of the forearm piece to the middle of those two points. The forearm piece ends at the tracked wrist, so the two pieces meet. A short forearm can be held in place. Then its end is not at the tracked wrist, and the hand starts from that end. The model's matching point is the anchor `knuckleL` or `knuckleR` in `data/meta.json`. It is the middle of the far ends of metacarpals II and V. It lies about 8.5 cm from the wrist.
+
+The rules are these:
+
+- **Points in use.** To start, both hand points need a visibility of at least 0.4, and they must be inside the picture. To keep them, the visibility must be at least 0.2. A point can be up to 5% outside the picture to keep it.
+- **Size.** The hand size is kept between 0.7 and 2.2 times the forearm size (`HAND_SCALE_LIMITS` in `src/config.js`).
+- **Root.** The hand starts where the forearm piece ends, not at the tracked wrist.
+- **Turn.** The hand does not turn farther than 1.4 rad (80 degrees) from the forearm direction. The limit is `HAND_TURN_LIMIT` in `src/body.js`.
+- **Start and keep length.** The hand length is the distance from the root of the hand (the end of the forearm piece) to the middle of the two points, in cm of the person. A hand starts to follow its points when this length is at least 2.5 cm. The limit is `HAND_MIN_CM` in `src/body.js`. A hand that follows its points keeps following them down to 1.5 cm. The limit is `HAND_KEEP_CM` in `src/body.js`. The lower keep limit stops the hand from switching between two sizes at the limit.
+- **Short hand.** A hand that followed its points on the frame before, and that is now shorter than 1.5 cm, keeps its last size and direction. It stays on the wrist. A short hand points at the camera, so its direction is noise.
+- **Fallback to the forearm.** The hand follows the forearm when the hand points are not usable, when the wrist is not seen, or when a hand that never started is shorter than 2.5 cm. The forearm uses the trunk smoothing here.
+- **Smoothing.** While a hand follows its points, it moves toward them over 200 ms. The limit is `HAND_TIME` in `src/body.js`. The code uses the smaller of two smoothing factors: the factor for 200 ms and the trunk factor. The trunk time is at most 150 ms, so the 200 ms factor is always the smaller one. When a hand follows the forearm, it uses the trunk smoothing.
+- **No smoothing at a change.** The hand is not smoothed when it changes between its own points and the forearm. It is also not smoothed when the wrist appears or disappears.
+
+The hand has no finger tracking. The fingers do not bend.
+
+The demo draws the simulated hand at 1.5 times the forearm size (`DEMO_HAND_SCALE` in `src/demo.js`). The demo tests check that the follower reaches this size after a settle.
 
 ### The head
 
@@ -232,6 +261,7 @@ The other times are these:
 - The height proportion: 250 ms.
 - The head tilt: 110 ms.
 - The arms and the legs: the same time as the trunk.
+- The hands: 200 ms while a hand follows its own points. The trunk time while it follows the forearm. See "The hand".
 
 ### Camera choice
 
@@ -251,12 +281,12 @@ In X-Ray mode with a camera, a button under the status line reads **Save the tra
 
 The file holds these parts:
 
-- `points`: the tracker point numbers, in the order used by each row. They are 0 (nose), 7 and 8 (ears), 9 and 10 (mouth corners), 11 and 12 (shoulders), 13 and 14 (elbows), 15 and 16 (wrists), 17 to 22 (hand points), 23 and 24 (hips), 25 and 26 (knees) and 27 and 28 (ankles).
+- `points`: the tracker point numbers, in the order used by each row. They are 0 (nose), 7 and 8 (ears), 9 and 10 (mouth corners), 11 and 12 (shoulders), 13 and 14 (elbows), 15 and 16 (wrists), 17 to 22 (hand points: 17 and 19 for the left hand, 18 and 20 for the right, and 21 and 22, which the follower does not use), 23 and 24 (hips), 25 and 26 (knees) and 27 and 28 (ankles).
 - `stage`: the size of the picture in pixels, as `width` and `height`.
 - `rows`: one row for each camera picture that the trackers read. The page keeps up to 4000 rows. Each row has:
   - `t`: the milliseconds since the page loaded.
   - `points`: for each point in `points`, the list `[x, y, visibility]`, or `null` when the tracker gave no points. The values x and y are from 0 to 1, with y down. The values are rounded to three decimal places.
-  - `fit`: `found`, `fromHips`, `usedHips`, `sx` and `sy` (picture pixels for one cm), `ratio`, `yaw` and `roll` (radians), `jaw` (0 to 1), `hipScale` and `limbs` (the number of limb pieces tracked, 0 to 8).
+  - `fit`: `found`, `fromHips`, `usedHips`, `sx` and `sy` (picture pixels for one cm), `ratio`, `yaw` and `roll` (radians), `jaw` (0 to 1), `hipScale` and `limbs` (the number of limb pieces tracked, 0 to 10).
 
 The file holds no picture. The positions describe where your body is in the picture, so treat the file as personal. You decide whether to share it.
 
@@ -336,7 +366,7 @@ Open the **Display** tab to change the picture. The settings are saved in this b
 
 The "Fit to my body" box and the "Real picture visible" row show only in X-Ray mode.
 
-The fit settings move the model. They do not scale the arms and legs.
+The fit settings move the model. They do not scale the arms, the hands and the legs.
 
 ### The bottom bar and the draft mark
 
@@ -356,7 +386,7 @@ The test `marks the content as DRAFT, so that nobody ships it unreviewed without
 |---|---|---|---|---|
 | First argument to `serve.mjs` | `serve.mjs` | The port that the server listens on. For example `node serve.mjs 9000`. | No | 8124 |
 | `PORT` environment variable | `serve.mjs` | The port, when no first argument is given. | No | 8124 |
-| `?demo` in the address | `src/main.js` | Starts the demo with a simulated person and no camera. The simulated head tilts, the simulated jaw moves, and the simulated shoulders leave the picture from 9 s to 14 s of every 20 s. | No | Off |
+| `?demo` in the address | `src/main.js` | Starts the demo with a simulated person and no camera. The simulated head tilts, the simulated jaw moves, the simulated hands are 1.5 times the forearm size, and the simulated shoulders leave the picture from 9 s to 14 s of every 20 s. | No | Off |
 | `?debug` in the address | `src/main.js` | Shows the tracker points. In X-Ray mode with a camera, it also shows the fit numbers in the status line. It adds the button that saves the tracking log. | No | Off |
 | Display settings | Browser local storage, key `gut-xray/display-v1` (`src/settings.js`) | Saves the display settings and the camera choice in this browser. | No | See "Display settings" |
 | `content/gut.json` | Project folder | All organ and condition text, sources, the notice and the DRAFT status. | Yes. The page stops without it. | None |
@@ -365,7 +395,7 @@ The test `marks the content as DRAFT, so that nobody ships it unreviewed without
 
 The page loads `content/gut.json`, `data/meta.json` and `data/meshes.bin` from the project folder. Keep those paths.
 
-`src/config.js` holds fixed values: the mesh table, the colours, the tracker point numbers and the vendor file paths. These values are not settings. Change them in the code only.
+`src/config.js` holds fixed values: the mesh table, the limb pieces, the hand size limits, the colours, the tracker point numbers and the vendor file paths. These values are not settings. Change them in the code only.
 
 The browser storage key is `gut-xray/display-v1`. Settings saved under the old key `gut-explorer/display-v1` are not read.
 
@@ -402,32 +432,32 @@ The text that is not in `content/gut.json` is in `index.html` (the welcome text,
 - **`index.html`**: the page layout, the header, the stage, the boot-up screen, the side panel and the bottom bar. It loads `src/main.js` as a module. The import map sends `three` to `vendor/three.module.js`.
 - **`styles.css`**: the layout and the boot-up screen. It loads no other file.
 - **`src/main.js`**: start-up, the controls, the camera start and its fallback, organ and condition selection, touch and wheel handling, the boot-up screen, the tracking log and the frame loop. The frame loop runs the pose tracker and the face tracker on each new camera picture. It starts the face tracker in the background, after the pose tracker loads.
-- **`src/config.js`**: fixed values. `MESHES` lists every mesh that is drawn, with the flags `head` and `jaw`. `POSE` holds the tracker point numbers, including the ears and the mouth corners. `LIMBS` holds the two pieces of each arm and each leg. `POSE_MODEL` and `FACE_MODEL` are the model paths.
-- **`src/body.js`**: the body follower. It finds the trunk, the turn, the head tilt, the arms and the legs in each camera picture. When the shoulders are not usable, it gives the fit from the hips. It also holds the jaw value and moves it toward the value from the face tracker.
+- **`src/config.js`**: fixed values. `MESHES` lists every mesh that is drawn, with the flags `head` and `jaw`. `POSE` holds the tracker point numbers, including the ears, the mouth corners and the hand points (17 to 20). `LIMBS` holds the pieces of each arm (upper, lower and hand) and each leg (upper and lower). Each arm has its hand points and its knuckle anchor. `ARM_PIECES` lists the ten limb pieces. `HAND_SCALE_LIMITS` holds the hand size limits, 0.7 and 2.2. `POSE_MODEL` and `FACE_MODEL` are the model paths.
+- **`src/body.js`**: the body follower. It finds the trunk, the turn, the head tilt, the arms, the hands and the legs in each camera picture. When the shoulders are not usable, it gives the fit from the hips. It also holds the jaw value and moves it toward the value from the face tracker.
 - **`src/face.js`**: the face tracker. It loads the face model, makes the square crop around the face, and reads the `jawOpen` score.
 - **`src/geometry.js`**: pure math for the fit, the turn, the head tilt and the smoothing.
-- **`src/stage.js`**: the three.js scene. In X-Ray mode, a flat camera works in picture pixels. The skull and the mouth meshes sit in a head group. The head group tilts about the `neck` anchor. The jaw meshes sit in a jaw group inside the head group. The jaw group turns about the `jawPivot` anchor. In No camera mode, a perspective camera orbits the model.
+- **`src/stage.js`**: the three.js scene. In X-Ray mode, a flat camera works in picture pixels. The skull and the mouth meshes sit in a head group. The head group tilts about the `neck` anchor. The jaw meshes sit in a jaw group inside the head group. The jaw group turns about the `jawPivot` anchor. `placeArms` gives each of the ten limb pieces its own matrix. Each piece moves by the difference between the tracked root and the trunk's root, so it stays on the trunk's shoulder or hip. The hand uses the shift of its arm. In No camera mode, a perspective camera orbits the model.
 - **`src/content.js`**: `validateContent` checks the content file. The picture functions turn a condition step into mesh levels.
 - **`src/cards.js`**: the lists and the cards.
 - **`src/overlay.js`** and **`src/labels.js`**: the organ names and their lines.
 - **`src/cameras.js`**: the camera list, the saved choice and the camera request. Pure functions.
 - **`src/settings.js`**: the display settings schema, the checks and the storage.
 - **`src/trackers.js`**: loads the pose (body) tracker from `vendor/mediapipe` and reads its result.
-- **`src/demo.js`**: the simulated person for `?demo`. The simulated person has a tilting head, a moving jaw, and shoulders that leave the picture from 9 s to 14 s of every 20 s. That phase shows the hip fit.
+- **`src/demo.js`**: the simulated person for `?demo`. The simulated person has a tilting head, a moving jaw, shoulders that leave the picture from 9 s to 14 s of every 20 s, and hands at `DEMO_HAND_SCALE` (1.5) times the forearm size. That phase shows the hip fit.
 - **`src/meshdata.js`**: reads one mesh from `data/meshes.bin`.
 
 ## The data
 
 ### Meshes
 
-`data/meta.json` lists 39 meshes. Each one is drawn by one entry in `MESHES` (`src/config.js`). The meshes are:
+`data/meta.json` lists 43 meshes. Each mesh is drawn by at least one entry in `MESHES` (`src/config.js`). The skin and the six arm pieces have two entries each: a veil and an outline. The meshes are:
 
 - **Mouth:** tongue, jaw (the lower jaw bone), teeth (the upper teeth, which stay with the skull), teethLower (the lower teeth, which move with the jaw) and glands (the salivary glands).
 - **Digestive tract:** oesophagus, stomach, duodenum, jejunum, ileum, caecum, appendix, ascending, transverse and descending colon, sigmoid colon, rectum and sphincter.
 - **Accessory organs:** liver, gallbladder and pancreas.
-- **Body outline:** the skin mesh. It holds the head, the neck and the trunk. It has no arms and no legs. The four arm pieces (armUpperL, armLowerL, armUpperR and armLowerR) are separate meshes. The follower moves them with the tracked arms.
+- **Body outline:** the skin mesh. It holds the head, the neck and the trunk. It has no arms and no legs. The six arm pieces are separate meshes: armUpperL, armLowerL, armHandL, armUpperR, armLowerR and armHandR. The follower moves them with the tracked arms and hands.
 - **Skeleton:** ribs, spine, pelvis, girdle (both clavicles, both shoulder blades and the sternum), and the skull without the lower jaw.
-- **Limb bones:** for each arm and each leg, one upper piece and one lower piece (boneArmUpperL to boneLegLowerR). The upper arm is the humerus. The lower arm is the radius, the ulna and the hand bones. The upper leg is the femur. The lower leg is the tibia, the fibula, the patella and the foot bones.
+- **Limb bones:** for each arm, one upper piece, one lower piece and one hand piece (boneArmUpperL, boneArmLowerL, boneHandL, boneArmUpperR, boneArmLowerR and boneHandR). For each leg, one upper piece and one lower piece (boneLegUpperL, boneLegLowerL, boneLegUpperR and boneLegLowerR). The upper arm is the humerus. The lower arm is the radius and the ulna. The hand is its own piece: the carpal bones, the metacarpal bones and the finger bones. The upper leg is the femur. The lower leg is the tibia, the fibula, the patella and the foot bones.
 
 The legs show as bones only. With the skeleton setting off, the legs are not drawn.
 
@@ -442,16 +472,17 @@ Each mesh has `nv` vertices and `ni` indices. Both are in `data/meta.json`.
 
 All values are little-endian. `src/meshdata.js` checks the counts, the offsets, the multiple of 3 and each index. A failed check throws a `RangeError`.
 
-The last block in `data/meta.json` ends at byte 3,291,912. That is the expected size of `data/meshes.bin`.
+The last block in `data/meta.json` ends at byte 3,325,050. That is the expected size of `data/meshes.bin`. The value comes from the last entry, `sigmoid`: its `offI` is 3,306,936, and it has 9,057 indices of 2 bytes. The size of the file on disk was not checked.
 
 ### Keys of `data/meta.json`
 
 - `source`: the credit text for BodyParts3D.
 - `units`: the coordinate text.
 - `meshes`: the list of meshes. Each entry has `name`, `nv`, `ni`, `min` (3 values), `size` (3 values), `offV` and `offI`.
-- `labels`: one label point for each of the 39 meshes, and one for the anus. Each value is an x, y, z point in cm.
+- `labels`: one label point for each of the 43 meshes, and one for the anus. Each value is an x, y, z point in cm.
 - `anchors`: body points in cm.
   - `shoulderL`, `shoulderR`, `elbowL`, `elbowR`, `wristL`, `wristR`, `hipL`, `hipR`, `kneeL`, `kneeR`, `ankleL` and `ankleR` are the joint centres. The follower uses them to place the body in X-Ray mode. The hip fit uses the shoulder centres to place the shoulders from the hips.
+  - `knuckleL` and `knuckleR` are the middle of the far ends of metacarpals II and V. The hand piece uses them as its far point. Each lies about 8.5 cm from its wrist.
   - `mouth` is a point at the mouth, from the tongue mesh. The demo uses it.
   - `neck` is the top of the spine: the top 1.5% of the spine mesh, by height. It is the pivot of the head tilt.
   - `jawPivot` is the jaw joint: the middle of the two jaw joints (condyles) of the lower jaw. It is the pivot of the jaw.
@@ -471,12 +502,12 @@ The script reads the BodyParts3D 4.0 OBJ files from the archive folder. It does 
 
 1. It reads `partof_element_parts.txt` for the group names, and `isa_element_parts.txt` for the tooth names. It loads the element files from the two zip files.
 2. It merges the element files of each part into one mesh. It converts the source coordinates from millimetres to centimetres. It changes z-up to y-up.
-3. It measures the shoulder, elbow, wrist, hip, knee and ankle joint centres from the bone files. It finds the jaw joint and the neck. It sets the origin to the average of the shoulder and hip centres, and moves every mesh to it.
-4. For the skin mesh, it keeps the head, the neck and the trunk. It cuts out the four arm pieces, and it removes the legs below 9 cm under the lower hip.
-5. It cuts each limb bone into an upper piece and a lower piece. The lower piece holds the hand or the foot.
+3. It measures the shoulder, elbow, wrist, hip, knee and ankle joint centres from the bone files. It finds the knuckle point of each hand. That is the middle of the far ends of the second and fifth metacarpal bones. It finds the jaw joint and the neck. It sets the origin to the average of the shoulder and hip centres, and moves every mesh to it.
+4. For the skin mesh, it keeps the head, the neck and the trunk. It cuts out the arm pieces, and it removes the legs below 9 cm under the lower hip. Each arm gets three pieces: the upper arm, the forearm and the hand. The split uses the lines from the shoulder through the elbow to the wrist, and on to a point 22 cm past the wrist. Skin within 7.5 cm of these lines belongs to the arm. The hand is the part of the arm skin that is past the wrist, along the elbow-wrist line. The skin mesh keeps no arm triangles. Each arm piece is smoothed.
+5. It cuts each limb bone into pieces. The arm bone is cut into an upper piece (the humerus) and a lower piece (the radius and the ulna). The hand bones are a separate piece. They are the carpal bones, the metacarpal bones and the finger bones. The leg bones are cut the same way, and the lower leg holds the foot bones.
 6. It splits the teeth in two meshes. The upper teeth stay with the skull. The lower teeth move with the jaw. It removes the lower jaw from the skull mesh.
 7. It reduces each mesh with vertex clustering. Vertices in one grid cell become one vertex at their mean. The script searches for the cell size that gives no more vertices than the target. The target is capped at 60000 vertices.
-8. It smooths the skin, the arm pieces and the liver with Laplacian smoothing.
+8. It smooths the skin, the arm pieces (including the hands) and the liver with Laplacian smoothing.
 9. It splits the sigmoid colon from the descending colon. See below.
 10. It writes each mesh as 16-bit positions and 16-bit indices. It writes `meshes.bin` and `meta.json` to the output folder.
 
@@ -499,11 +530,11 @@ The dataset has no separate sigmoid colon. The script cuts the descending colon 
 - `serve.test.js`: which paths the server maps to files, and which it refuses.
 - `settings.test.js`: defaults, value checks, loading from storage and saving.
 - `cameras.test.js`: the camera list, the saved choice and the camera request.
-- `config.test.js`: the fixed values in `src/config.js`, the `head` and `jaw` flags of the meshes, and the jaw anchors in `data/meta.json`.
+- `config.test.js`: the fixed values in `src/config.js`. It checks the ten pieces in `ARM_PIECES`, and the `head` and `jaw` flags of the meshes. It checks the hand entries in `LIMBS`: the hand points (17 and 19 for the left, 18 and 20 for the right), the knuckle anchors, and that each knuckle lies 6 to 12 cm from its wrist. It also checks the hand meshes and the hand bones in `data/meta.json`, and the jaw anchors.
 - `meshdata.test.js`: the decoder. It also checks that `data/meshes.bin` matches `data/meta.json`, and that every mesh the page draws exists.
-- `body.test.js`: the body fit on the simulated pose, the hip rules, the hip fit when the shoulders are out of view, the hip scale, the smoothing, the limit on the turn speed, the head tilt, the jaw, the arms and the legs.
+- `body.test.js`: the body fit on the simulated pose, the hip rules, the hip fit when the shoulders are out of view, the hip scale, the smoothing, the limit on the turn speed, the head tilt, the jaw, the arms and the legs. The hand tests check these rules: the size limits (0.7 and 2.2 times the forearm), the 2.5 cm rule, the start and keep visibility, the wrist kept on the tracked wrist, no smoothing when the hand changes source, the 350 ms hold with the arm, and the left and right points. One test is marked `todo`. It is named "clamps the hand to 0.7 times the forearm when the hand is 0.2 times the forearm". It states a known bug. A `todo` test does not fail the run.
 - `face.test.js`: the face crop, the mapping of the `jawOpen` score, and the reading of the face tracker result. It does not load the model.
-- `demo.test.js`: the simulated pose, the head tilt and the jaw of the demo. It also checks that the follower reads the demo head tilt.
+- `demo.test.js`: the simulated pose, the head tilt and the jaw of the demo. It also checks that the follower reads the demo head tilt. The hand tests check that each hand reaches `DEMO_HAND_SCALE` times the forearm within 1% after it settles, and that the hand points land on the demo's knuckle points on the first frame at 4 s.
 - `geometry.test.js`: the math helpers.
 - `labels.test.js`: the label columns and spacing.
 - `trackers.test.js`: reading the tracker result.
@@ -514,20 +545,23 @@ The dataset has no separate sigmoid colon. The script cuts the descending colon 
 - The page itself: the layout, the controls, the cards and the labels.
 - The boot-up screen and the tracking log.
 - The 3D rendering and the shaders.
-- The camera and the body tracker with a real person, including the hip fit.
+- The camera and the body tracker with a real person, including the hip fit and the hands.
 - The face tracker with a real face. `loadFaceTracker` in `src/face.js` is not run by any test.
 
 ### Checks in the browser
 
-Open `?demo`. Check the picture, the labels, the sliders, the head tilt, the jaw and the touch selection. The demo shows a simulated person, so the fit is known. The shoulders leave the picture from 9 s to 14 s of every 20 s. Check the picture in that phase for the hip fit. The status line does not change in demo mode, so it does not show the hip fit message. The browser console shows `window.__gut`, which exists only in demo mode.
+Open `?demo`. Check the picture, the labels, the sliders, the head tilt, the jaw, the hands and the touch selection. The demo shows a simulated person, so the fit is known. The shoulders leave the picture from 9 s to 14 s of every 20 s. Check the picture in that phase for the hip fit. The status line does not change in demo mode, so it does not show the hip fit message. The browser console shows `window.__gut`, which exists only in demo mode.
 
 ## Known limits and open items
 
-Nothing in this section is verified with a real camera. The hip fit, the head tilt, the jaw and the boot-up screen have not been run with a real person on a real camera.
+Nothing in this section is verified with a real camera. The hip fit, the head tilt, the jaw, the hands and the boot-up screen have not been run with a real person on a real camera.
 
 **Not verified with a real camera**
 
-- The fit, the arms and the legs. No one has run X-Ray mode with a real camera on this version.
+- The fit, the arms, the hands and the legs. No one has run X-Ray mode with a real camera on this version.
+- The hands have open questions:
+  - The tracker points 17 to 20 may sit at the fingertips, not at the knuckles. See "Open code issues".
+  - The start length (2.5 cm), the keep length (1.5 cm), the size limits (0.7 and 2.2 times the forearm) and the turn limit (80 degrees) are not tested on a real hand.
 - The hip fit. No one has run it with a real camera. The standing-close case was seen in a user recording. It was not measured with logged tracker values.
 - The head tilt. The direction, the size and the stability of the tilt are not checked on a real person.
 - The jaw. The `jawOpen` score on a real open mouth, and the speed of the jaw, are not checked.
@@ -538,6 +572,12 @@ Nothing in this section is verified with a real camera. The hip fit, the head ti
 - Leg tracking is weaker than shoulder tracking. The legs can shake.
 - Camera tests on a laptop and on a phone.
 
+**Open code issues**
+
+These issues come from the code. They are not documented as correct behaviour. Fix them in the code, not in this README.
+
+- **The tracker points 17 to 20 may sit at the fingertips.** The model's knuckle point is the middle of metacarpals II and V. If the tracker points are at the fingertips, the hand is drawn too large. The 80 degree turn limit and the 0.7 to 2.2 size limit only bound this error. They do not remove it. The `?debug` tracking log saves points 17 to 22. Use it to check this on a real camera.
+
 **Accepted limits**
 
 - A strip of skin behind each shoulder stays on the trunk when the arm moves. The cut at the shoulder is straight.
@@ -545,13 +585,13 @@ Nothing in this section is verified with a real camera. The hip fit, the head ti
 - The head moves only in the picture plane. The page does not follow a nod or a turn of the head.
 - The head tilt divides the width of the ear line and of the shoulder line by the cosine of the body turn (at most 2x), so a turn does not look like a tilt. This is not checked with a real camera.
 - The jaw has one opening value. It does not move sideways. The teeth do not move apart one by one.
-- The fit settings move the arms and legs but do not scale them.
+- The fit settings move the arms, the hands and legs but do not scale them.
 - There is no keyboard control to turn the 3D model. The lists select organs with the keyboard.
 - Not drawn: the parotid glands, the pharynx and the anal canal. The anus card points at the sphincter mesh.
 - The sigmoid colon is a cut of the descending colon at -14 cm. It is a judgement, not a measured structure.
 - Some pouch markers can sit a little inside the bowel wall.
 - The model is one adult from the dataset. The dataset release notes say that it can contain errors.
-- The hand is part of the lower arm piece. Its size follows the forearm fit, so it is smaller than a real hand held close to the camera. The follower reads no hand points (17 to 22). The hand has no finger tracking.
+- The hand has no finger tracking. The fingers do not bend. The hand is one rigid piece from the end of the forearm to the knuckle point. A hand held close to the camera is drawn as a larger rigid hand, not as a hand with bent fingers.
 - The skull does not turn with your head. It only tilts. See "The head".
 - The head size can differ from your real head by about 10 to 15 percent. This is an estimate. It was not measured.
 
@@ -563,7 +603,7 @@ Nothing in this section is verified with a real camera. The hip fit, the head ti
 
 **Before the page goes on the VANCE Health Hub**
 
-1. Camera tests pass on a laptop and on a phone. The tests include the head tilt, the jaw, the hip fit, the boot-up screen and the frame rate.
+1. Camera tests pass on a laptop and on a phone. The tests include the head tilt, the jaw, the hip fit, the hands, the boot-up screen and the frame rate.
 2. A clinician reviews the content and the pictures.
 3. VANCE regulatory staff confirm that the tool is outside the medical device rules.
 4. The licence of the MediaPipe files in `vendor/mediapipe/` is confirmed. This covers the pose model and the face model.
@@ -604,6 +644,7 @@ These messages come from the code. The text in brackets is the cause that the co
 - **"Tracking your shoulders. Stand back to show your hips for a better fit."**: the hips are not visible. The fit uses the shoulders only. It is less exact.
 - **"Tracking your hips. Your shoulders are out of the picture. Stand back to show the whole body."**: this is not an error. The shoulders are out of the picture, and the hips give the fit. The hip fit is not tested with a real camera.
 - **No message, and the jaw stays closed.** This happens when the face tracker fails to load, or when the camera does not see a nose with at least 50% certainty, or when a shoulder point is missing. The rest of X-Ray mode works. Check that `vendor/mediapipe/face_landmarker.task` is in place and complete. Check that the camera sees your face. The page tries to load the face tracker again the next time you start X-Ray mode.
+- **A hand that is drawn too large or too small.** This is not an error message. The hand follows its two finger points, and those points may be inaccurate. See "The hand" and "Open code issues".
 - **"The picture stopped with an error: ..."**: a run-time error. The message gives the cause.
 - **`Mesh "<name>": data is outside the buffer`**, **`... index count is not a multiple of 3`** or **`... index N has no vertex`**: `data/meshes.bin` does not match `data/meta.json`. Restore both files, or run the build again.
 - **`MISSING <name> [...]`** (build output): the archive does not have these element files. The script builds the mesh without them. Check that both zip files are in the archive folder.

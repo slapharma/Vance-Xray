@@ -8,7 +8,7 @@
 export const MESHES = [
   { id: "veil", mesh: "skin", group: "veil", look: "veil", glow: 0x05090d, lit: 0x05090d, order: -10, gain: 1 },
   { id: "outline", mesh: "skin", group: "outline", look: "glow", glow: 0x4da6a6, lit: 0x4da6a6, order: 1, gain: 0.5 },
-  ...["armUpperL", "armLowerL", "armUpperR", "armLowerR"].flatMap((piece) => [
+  ...["armUpperL", "armLowerL", "armHandL", "armUpperR", "armLowerR", "armHandR"].flatMap((piece) => [
     { id: piece + "Veil", mesh: piece, arm: piece, group: "veil", look: "veil", glow: 0x05090d, lit: 0x05090d, order: -10, gain: 1 },
     { id: piece, mesh: piece, arm: piece, group: "outline", look: "glow", glow: 0x4da6a6, lit: 0x4da6a6, order: 1, gain: 0.5 },
   ]),
@@ -20,6 +20,10 @@ export const MESHES = [
   // Limb bones. "arm" names the limb piece (see LIMBS) whose fit moves the mesh.
   ...["armUpperL", "armLowerL", "armUpperR", "armLowerR", "legUpperL", "legLowerL", "legUpperR", "legLowerR"].map((piece) => (
     { id: "bone" + piece[0].toUpperCase() + piece.slice(1), mesh: "bone" + piece[0].toUpperCase() + piece.slice(1), arm: piece,
+      group: "skeleton", glow: 0xc9dbe6, lit: 0xe8dfc8, order: 2, gain: 0.3 })),
+  // The hand bones are their own piece: they follow the tracked hand points, not the forearm.
+  ...["L", "R"].map((side) => (
+    { id: "boneHand" + side, mesh: "boneHand" + side, arm: "armHand" + side,
       group: "skeleton", glow: 0xc9dbe6, lit: 0xe8dfc8, order: 2, gain: 0.3 })),
   { id: "jaw", mesh: "jaw", group: "tract", glow: 0xd6efff, lit: 0xe8dfc8, order: 3, gain: 0.5, head: true, jaw: true },
   { id: "teeth", mesh: "teeth", group: "tract", glow: 0xffffff, lit: 0xf4f1e6, order: 4, gain: 0.7, head: true },
@@ -63,18 +67,27 @@ export const VEIL_CSS = "#05090d";
 export const POSE = {
   nose: 0, mouthL: 9, mouthR: 10, shoulderL: 11, shoulderR: 12, elbowL: 13, elbowR: 14, wristL: 15, wristR: 16, hipL: 23, hipR: 24,
   kneeL: 25, kneeR: 26, ankleL: 27, ankleR: 28, earL: 7, earR: 8,
+  pinkyL: 17, pinkyR: 18, indexL: 19, indexR: 20,
 };
 
 // The limb pieces. Each piece (the skin and the bones) follows two tracked joints in Mirror mode.
 // The upper piece goes from "root" to "mid", the lower piece from "mid" to "end" (and on, to the hand or the foot).
 // The anchor names are the model positions in data/meta.json.
 export const LIMBS = [
-  { side: "L", root: POSE.shoulderL, mid: POSE.elbowL, end: POSE.wristL, rootAnchor: "shoulderL", midAnchor: "elbowL", endAnchor: "wristL", upper: "armUpperL", lower: "armLowerL" },
-  { side: "R", root: POSE.shoulderR, mid: POSE.elbowR, end: POSE.wristR, rootAnchor: "shoulderR", midAnchor: "elbowR", endAnchor: "wristR", upper: "armUpperR", lower: "armLowerR" },
+  { side: "L", root: POSE.shoulderL, mid: POSE.elbowL, end: POSE.wristL, rootAnchor: "shoulderL", midAnchor: "elbowL", endAnchor: "wristL", upper: "armUpperL", lower: "armLowerL",
+    hand: "armHandL", handPoints: [POSE.pinkyL, POSE.indexL], knuckleAnchor: "knuckleL" },
+  { side: "R", root: POSE.shoulderR, mid: POSE.elbowR, end: POSE.wristR, rootAnchor: "shoulderR", midAnchor: "elbowR", endAnchor: "wristR", upper: "armUpperR", lower: "armLowerR",
+    hand: "armHandR", handPoints: [POSE.pinkyR, POSE.indexR], knuckleAnchor: "knuckleR" },
   { side: "L", root: POSE.hipL, mid: POSE.kneeL, end: POSE.ankleL, rootAnchor: "hipL", midAnchor: "kneeL", endAnchor: "ankleL", upper: "legUpperL", lower: "legLowerL" },
   { side: "R", root: POSE.hipR, mid: POSE.kneeR, end: POSE.ankleR, rootAnchor: "hipR", midAnchor: "kneeR", endAnchor: "ankleR", upper: "legUpperR", lower: "legLowerR" },
 ];
-export const ARM_PIECES = LIMBS.flatMap((limb) => [limb.upper, limb.lower]);
+// An arm also has a hand piece (hand, handPoints, knuckleAnchor): it goes from the wrist to the middle of the knuckles of the
+// index finger and the little finger, and it follows those two tracked points, so it has its own size and direction.
+export const ARM_PIECES = LIMBS.flatMap((limb) => [limb.upper, limb.lower, ...(limb.hand ? [limb.hand] : [])]);
+
+// A hand piece is not drawn smaller or larger than this part of the forearm piece. The tracker's hand points are less exact than
+// the elbow and the wrist; a hand that is close to the camera is larger than the arm, but not many times.
+export const HAND_SCALE_LIMITS = [0.7, 2.2];
 
 // A hip landmark is used only when the tracker is at least this sure that it can see the hip.
 export const HIP_VISIBILITY = 0.3;

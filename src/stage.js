@@ -173,6 +173,7 @@ export function createStage({ canvas, meta, buffer }) {
       const anchor = meta.anchors && meta.anchors[limb.rootAnchor];
       shift[limb.upper] = [0, 0];
       shift[limb.lower] = shift[limb.upper];
+      if (limb.hand) shift[limb.hand] = shift[limb.upper];
       if (!upper || !anchor) continue;
       point.fromArray(anchor).applyMatrix4(body.matrix);
       shift[limb.upper][0] = point.x - (upper.a * anchor[0] - upper.b * anchor[1] + upper.tx);
