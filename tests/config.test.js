@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MESHES, ARM_PIECES, LIMBS } from "../src/config.js";
+import { MESHES, ARM_PIECES, LIMBS, PART_MESHES, POSE } from "../src/config.js";
 
 const meta = JSON.parse(readFileSync(new URL("../data/meta.json", import.meta.url), "utf8"));
 
@@ -62,5 +62,52 @@ describe("MESHES skeleton group", () => {
       ["boneLegUpperL", "legUpperL"], ["boneLegLowerL", "legLowerL"],
       ["boneLegUpperR", "legUpperR"], ["boneLegLowerR", "legLowerR"],
     ]);
+  });
+});
+
+describe("MESHES head and jaw flags", () => {
+  it("gives the head flag to every mesh that has the jaw flag", () => {
+    const jawWithoutHead = MESHES.filter((entry) => entry.jaw && !entry.head).map((entry) => entry.id);
+    assert.deepStrictEqual(jawWithoutHead, []);
+  });
+
+  it("gives the jaw flag to the jaw, the lower teeth and the tongue, and no other mesh", () => {
+    assert.deepStrictEqual(MESHES.filter((entry) => entry.jaw).map((entry) => entry.id), ["jaw", "teethLower", "tongue"]);
+  });
+});
+
+describe("PART_MESHES mouth", () => {
+  it("lists the tongue, the jaw, the upper teeth and the lower teeth", () => {
+    assert.deepStrictEqual(PART_MESHES.mouth, ["tongue", "jaw", "teeth", "teethLower"]);
+  });
+
+  it("names only meshes that exist in data/meta.json", () => {
+    const names = meta.meshes.map((entry) => entry.name);
+    const missing = Object.values(PART_MESHES).flat().filter((name) => !names.includes(name));
+    assert.deepStrictEqual(missing, []);
+  });
+});
+
+describe("POSE ears", () => {
+  it("numbers the left and right ears 7 and 8 in the pose tracker", () => {
+    assert.deepStrictEqual([POSE.earL, POSE.earR], [7, 8]);
+  });
+});
+
+describe("data/meta.json jaw anchors", () => {
+  it("has the neck and the jaw pivot as three finite numbers each", () => {
+    assert.deepStrictEqual(meta.anchors.neck.map(Number.isFinite), [true, true, true]);
+    assert.deepStrictEqual(meta.anchors.jawPivot.map(Number.isFinite), [true, true, true]);
+  });
+
+  it("puts the jaw pivot above the mouth anchor", () => {
+    assert.ok(meta.anchors.jawPivot[1] > meta.anchors.mouth[1],
+      `pivot y ${meta.anchors.jawPivot[1]}, mouth y ${meta.anchors.mouth[1]}`);
+  });
+
+  it("puts the jaw pivot below the top of the skull mesh", () => {
+    const skull = meta.meshes.find((entry) => entry.name === "skull");
+    const top = skull.min[1] + skull.size[1];
+    assert.ok(meta.anchors.jawPivot[1] < top, `pivot y ${meta.anchors.jawPivot[1]}, skull top ${top}`);
   });
 });

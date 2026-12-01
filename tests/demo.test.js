@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { demoPose, demoPlacement } from "../src/demo.js";
+import { demoPose, demoPlacement, demoHeadRoll, demoJaw } from "../src/demo.js";
+import { createBodyFollower } from "../src/body.js";
 import { POSE } from "../src/config.js";
 import { bodyYaw } from "../src/geometry.js";
 
@@ -122,5 +123,71 @@ describe("demoPose elbows and wrists", () => {
     const shoulder = landmarks[POSE.shoulderR], elbow = landmarks[POSE.elbowR];
     const offsetX = (elbow.x - shoulder.x) * W;
     assert.ok(offsetX < restX, `offset was ${offsetX} px, rest is ${restX} px`);
+  });
+});
+
+describe("demoPose ears", () => {
+  it("gives visibility 1 to both ears", () => {
+    const { landmarks } = demoPose(0, ANCHORS, W, H);
+    assert.deepStrictEqual([landmarks[POSE.earL].visibility, landmarks[POSE.earR].visibility], [1, 1]);
+  });
+});
+
+describe("demoHeadRoll", () => {
+  it("is 0 at the start, when the head is level", () => {
+    assert.equal(demoHeadRoll(0), 0);
+  });
+
+  it("reaches +0.3 rad at pi / 1.6 seconds, the largest tilt to one side", () => {
+    assert.ok(Math.abs(demoHeadRoll(Math.PI / 1.6) - 0.3) < EPS, `roll was ${demoHeadRoll(Math.PI / 1.6)}`);
+  });
+
+  it("reaches -0.3 rad at minus pi / 1.6 seconds, the largest tilt to the other side", () => {
+    assert.ok(Math.abs(demoHeadRoll(-Math.PI / 1.6) + 0.3) < EPS, `roll was ${demoHeadRoll(-Math.PI / 1.6)}`);
+  });
+});
+
+describe("demoJaw", () => {
+  it("is 0.5 at the start, half open", () => {
+    assert.equal(demoJaw(0), 0.5);
+  });
+
+  it("is 1 (fully open) at its widest, where the raw value 1.2 is clamped", () => {
+    assert.equal(demoJaw(Math.PI / (2 * 2.1)), 1);
+  });
+
+  it("is 0 (closed) at its lowest, where the raw value -0.2 is clamped", () => {
+    assert.equal(demoJaw(-Math.PI / (2 * 2.1)), 0);
+  });
+
+  it("is between 0 and 1 in between, about 0.91 at 0.3 seconds", () => {
+    const value = demoJaw(0.3);
+    assert.ok(value > 0.91 && value < 0.92, `value was ${value}`);
+  });
+});
+
+// The demo turns its ears and mouth corners about the neck by demoHeadRoll. The follower measures the roll in the picture.
+// A turn of the head shortens the ear line in the picture, so at a turn of 0.25 rad the measured roll reads about 0.01 rad
+// high (the follower does not undo that shortening; see the report). The tolerance of 0.02 rad allows for it and still
+// catches a sign flip (0.6 rad error) or a scale error of 0.5 (0.15 rad error).
+describe("createBodyFollower head roll follows demoHeadRoll", () => {
+  const ROLL_TOL = 0.02;
+
+  it("reads the demo head roll on the first frame at 2 s, within 0.02 rad", () => {
+    const body = createBodyFollower(ANCHORS);
+    const { landmarks, world } = demoPose(2, ANCHORS, W, H);
+    body.follow(landmarks, world, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll - demoHeadRoll(2)) < ROLL_TOL,
+      `roll was ${body.state.headRoll}, demo ${demoHeadRoll(2)}`);
+  });
+
+  it("settles on the demo head roll after a long gap at -2 s, with the negative sign", () => {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(0, ANCHORS, W, H);
+    body.follow(first.landmarks, first.world, 0, W, H);
+    const later = demoPose(-2, ANCHORS, W, H);
+    body.follow(later.landmarks, later.world, 10000, W, H);
+    assert.ok(Math.abs(body.state.headRoll - demoHeadRoll(-2)) < ROLL_TOL,
+      `roll was ${body.state.headRoll}, demo ${demoHeadRoll(-2)}`);
   });
 });

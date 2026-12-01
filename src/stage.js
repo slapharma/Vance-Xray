@@ -76,9 +76,18 @@ export function createStage({ canvas, meta, buffer }) {
   const body = new THREE.Group();
   body.matrixAutoUpdate = false;
   scene.add(body);
-  // The mouth meshes can move a little relative to the trunk, to follow the tracked mouth.
+  // The head (the skull, the mouth meshes) tilts about the top of the spine. Its matrix is set by hand: see headMatrix().
   const headGroup = new THREE.Group();
+  headGroup.matrixAutoUpdate = false;
   body.add(headGroup);
+  // The jaw (the mandible, the lower teeth, the tongue) opens about the jaw joint. Its meshes are moved by minus the
+  // pivot, so that the group origin is the joint.
+  const anchors = meta.anchors || {};
+  const neckPivot = new THREE.Vector3().fromArray(anchors.neck || [0, 0, 0]);
+  const jawPivot = new THREE.Vector3().fromArray(anchors.jawPivot || [0, 0, 0]);
+  const jawGroup = new THREE.Group();
+  jawGroup.position.copy(jawPivot);
+  headGroup.add(jawGroup);
 
   const shared = { flatView: uniform(0), worldToBody: uniform(new THREE.Matrix4()) };
   const geometries = buildGeometries(meta, buffer);
@@ -92,6 +101,7 @@ export function createStage({ canvas, meta, buffer }) {
     mesh.userData.id = style.id;
     // An arm piece is not inside the body group: in Mirror mode it has its own matrix, from the tracked arm.
     if (style.arm) { mesh.matrixAutoUpdate = false; scene.add(mesh); }
+    else if (style.jaw) { jawGroup.add(mesh); mesh.position.copy(jawPivot).negate(); }
     else (style.head ? headGroup : body).add(mesh);
     return { ...style, mesh, fixedLook };
   });
@@ -145,7 +155,7 @@ export function createStage({ canvas, meta, buffer }) {
       body.matrix.identity();
       body.matrixWorldNeedsUpdate = true;
       body.visible = true;
-      headGroup.position.set(0, 0, 0);
+      headMatrix(0, 0, 0);
       shared.worldToBody.value.identity();
       placeArms(null);
     }
@@ -196,11 +206,22 @@ export function createStage({ canvas, meta, buffer }) {
     body.matrixWorldNeedsUpdate = true;
     body.visible = true;
     shared.worldToBody.value.copy(body.matrix).invert();
-    // mouthShift is in cm of the turned frame. The head group is inside the turn and the manual fit,
-    // so the shift is divided by what those two do to x and y.
-    const across = Math.max(0.5, Math.cos(tracked.yaw)) * settings.size * settings.width;
-    headGroup.position.set(tracked.mouthShift[0] / across, tracked.mouthShift[1] / (settings.size * settings.height), 0);
+    headMatrix(tracked.headRoll || 0, tracked.yaw, tracked.jaw || 0);
     placeArms(tracked.arms);
+  }
+
+  // roll: the tilt of the head in the picture plane (rad). yaw: the turn of the body, because the head group is inside
+  // that turn and a tilt in the picture plane is a tilt about the turned axis. jaw: 0 (closed) to 1 (open).
+  const JAW_OPEN = 0.5;            // rad of the widest opening
+  const tiltAxis = new THREE.Vector3(), tiltTurn = new THREE.Matrix4(), tiltBack = new THREE.Matrix4();
+  function headMatrix(roll, yaw, jaw) {
+    tiltAxis.set(-Math.sin(yaw), 0, Math.cos(yaw));
+    headGroup.matrix.makeTranslation(neckPivot.x, neckPivot.y, neckPivot.z)
+      .multiply(tiltTurn.makeRotationAxis(tiltAxis, roll))
+      .multiply(tiltBack.makeTranslation(-neckPivot.x, -neckPivot.y, -neckPivot.z));
+    headGroup.matrixWorldNeedsUpdate = true;
+    // The jaw turns about the joint. A positive angle about +x lowers the front of the jaw.
+    jawGroup.rotation.x = clamp(jaw, 0, 1) * JAW_OPEN;
   }
 
   // Explore mode camera. Angles in radians, distance in cm.
@@ -262,7 +283,7 @@ export function createStage({ canvas, meta, buffer }) {
   // Where a body point (cm) is on the heads-up layer, in pixels. The heads-up layer is never mirrored by CSS.
   function locate(bodyPoint, onHead = false) {
     point.fromArray(bodyPoint);
-    if (onHead) point.add(headGroup.position);
+    if (onHead) point.applyMatrix4(headGroup.matrix);
     point.applyMatrix4(body.matrix).project(camera());
     const x = ((point.x + 1) / 2) * size.width;
     return { x: mirrored() ? size.width - x : x, y: ((1 - point.y) / 2) * size.height, behind: point.z > 1 };

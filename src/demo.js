@@ -19,6 +19,15 @@ export function demoArmAngles(seconds) {
   return { shoulder: 0.45 + 0.35 * Math.sin(seconds * 0.9), elbow: 0.5 + 0.4 * Math.sin(seconds * 1.3 + 1) };
 }
 
+// The tilt of the simulated head (rad, positive turns the top of the head to the person's right) and the opening of
+// the simulated mouth (0 to 1). Tests compare the follower's result with these.
+export function demoHeadRoll(seconds) {
+  return 0.3 * Math.sin(seconds * 0.8);
+}
+export function demoJaw(seconds) {
+  return Math.min(1, Math.max(0, 0.5 + 0.7 * Math.sin(seconds * 2.1)));
+}
+
 // Rotates the point about the centre by the angle, in the picture plane of the model (x, y).
 function swing(point, centre, angle) {
   const dx = point[0] - centre[0], dy = point[1] - centre[1];
@@ -49,9 +58,18 @@ export function demoPose(seconds, anchors, width, height) {
   // Legs: knees and ankles at their model places (a person who stands straight). At this scale they are
   // below the picture, so the follower leaves the legs at rest, as with a real person at a desk.
   for (const name of ["kneeL", "kneeR", "ankleL", "ankleR"]) if (anchors[name]) put(POSE[name], anchors[name]);
-  const half = 2.5;
-  put(POSE.mouthL, [anchors.mouth[0] + half, anchors.mouth[1], anchors.mouth[2]]);
-  put(POSE.mouthR, [anchors.mouth[0] - half, anchors.mouth[1], anchors.mouth[2]]);
+  // Head: the ears and the mouth corners tilt about the top of the spine (the neck anchor).
+  const neck = anchors.neck || [0, anchors.mouth[1] - 5, 0];
+  const roll = demoHeadRoll(seconds);
+  const tilt = (point) => {
+    const dx = point[0] - neck[0], dy = point[1] - neck[1];
+    return [neck[0] + dx * Math.cos(roll) - dy * Math.sin(roll), neck[1] + dx * Math.sin(roll) + dy * Math.cos(roll), point[2]];
+  };
+  const half = 2.5, earHalf = 7.5;
+  put(POSE.mouthL, tilt([anchors.mouth[0] + half, anchors.mouth[1], anchors.mouth[2]]));
+  put(POSE.mouthR, tilt([anchors.mouth[0] - half, anchors.mouth[1], anchors.mouth[2]]));
+  put(POSE.earL, tilt([earHalf, anchors.mouth[1] + 6, 0]));
+  put(POSE.earR, tilt([-earHalf, anchors.mouth[1] + 6, 0]));
 
   // Arms: each arm swings out from the body. A positive angle lifts the left arm; the right arm is the mirror image.
   if (anchors.elbowL && anchors.wristL && anchors.elbowR && anchors.wristR) {

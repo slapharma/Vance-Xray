@@ -86,6 +86,32 @@ def bone_parts(archive):
     return parts
 
 
+def tooth_parts(folder):
+    """Splits the teeth in two meshes: "teeth" (the upper teeth, they stay with the skull) and "teethLower"
+    (they move with the jaw). The names come from the isa index: "left lower first secondary molar tooth" and so on."""
+    upper, lower = [], []
+    with open(os.path.join(folder, "isa_element_parts.txt"), encoding="utf-8") as handle:
+        next(handle)
+        for line in handle:
+            cells = line.rstrip("\n").split("\t")
+            if len(cells) < 3 or not re.fullmatch(r"(left|right) (upper|lower) .*tooth", cells[1]):
+                continue
+            if cells[2] not in ids(1254, 1281):
+                continue
+            (lower if " lower " in cells[1] else upper).append(cells[2])
+    return {"teeth": (sorted(set(upper)), 3500), "teethLower": (sorted(set(lower)), 3000)}
+
+
+def top_centre(v, fraction, keep_back=True):
+    """Centre of the highest part of a mesh. With keep_back, only the back half of that part (in z): for the mandible
+    this is the two condyles (the jaw joints), not the coronoid processes in front of them."""
+    height = v[:, 1].max() - v[:, 1].min()
+    top = v[v[:, 1] > v[:, 1].max() - height * fraction]
+    if keep_back:
+        top = top[top[:, 2] <= np.median(top[:, 2])]
+    return top.mean(axis=0)
+
+
 ARM_RADIUS = 7.5      # cm. Skin nearer than this to the line shoulder - elbow - wrist - fingertips belongs to the arm.
 HAND_LENGTH = 22.0    # cm. The line continues this far past the wrist, so the hand stays with the forearm.
 
@@ -280,6 +306,7 @@ def main():
     out_dir = args[1] if len(args) > 1 else None
 
     PARTS.update(bone_parts(archive))
+    PARTS.update(tooth_parts(args[0]))
     raw = {}
     for name, (items, _) in PARTS.items():
         element_ids = archive.expand(items)
@@ -305,6 +332,10 @@ def main():
     wrist_l, wrist_r = low_end(probes["radius_l"]), low_end(probes["radius_r"])
     knee_l, knee_r = low_end(probes["femur_l"]), low_end(probes["femur_r"])
     ankle_l, ankle_r = low_end(probes["tibia_l"], 0.03), low_end(probes["tibia_r"], 0.03)
+    # The jaw joint (middle of the two condyles of the mandible) is the pivot of the jaw.
+    # The top of the spine (the first vertebra) is the pivot of the head: the skull sits on it.
+    jaw_pivot = top_centre(raw["jaw"][0], 0.12)
+    neck = top_centre(raw["spine"][0], 0.015, keep_back=False)
 
     if inspect:
         np.set_printoptions(precision=1, suppress=True)
@@ -393,6 +424,8 @@ def main():
             "ankleL": (ankle_l - origin).round(3).tolist(),
             "ankleR": (ankle_r - origin).round(3).tolist(),
             "mouth": [round(x, 3) for x in mouth],
+            "jawPivot": (jaw_pivot - origin).round(3).tolist(),
+            "neck": (neck - origin).round(3).tolist(),
         },
         "sites": sites,
     }

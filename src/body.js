@@ -1,15 +1,23 @@
 // Follows the body in Mirror mode: finds where the trunk and the arms are in the picture and smooths the result.
 // Pure math, no browser and no three.js dependency.
 import { POSE, HIP_VISIBILITY, LIMBS, ARM_PIECES } from "./config.js";
-import { blendFactor, bodyYaw, clamp, invertAffine2D, quietSmallAngle, segmentFit, solveTrunkFit, turnedXY } from "./geometry.js";
+import { blendFactor, bodyYaw, clamp, quietSmallAngle, segmentFit, solveTrunkFit, turnedXY } from "./geometry.js";
 
-const FIT_TIME = 90;       // ms. A smaller value follows faster and shows more jitter.
+// The trunk fit is smoothed with a time that depends on how far the fit has to move (like a One Euro filter):
+// a person who stands still gets a long time (little jitter), a person who moves gets a short time (little lag).
+const FIT_TIME_STILL = 150;   // ms, when the fit is within FIT_STILL_CM of the tracked place
+const FIT_TIME_FAST = 40;     // ms, when the fit is FIT_FAST_CM or more away
+const FIT_STILL_CM = 0.4;
+const FIT_FAST_CM = 3;
 const YAW_TIME = 260;      // the turn comes from the tracker's depth estimate, which is noisy, so it is smoothed more
 const YAW_KNEE = 0.16;     // rad (about 9 degrees). A smaller turn is made smaller still; a larger turn is used as it is.
 const RATIO_TIME = 250;    // the height scale moves to a new hip measurement over this time, so it does not step
 const RATIO_LIMITS = [0.7, 1.4];
-const MOUTH_TIME = 90;
-const MOUTH_LIMIT = 9;     // cm. The mouth meshes do not move farther than this from their place on the trunk.
+const HEAD_TIME = 110;     // ms. The head tilt comes from two close points, so it is smoothed more than the trunk.
+const HEAD_LIMIT = 0.6;    // rad (about 34 degrees). The skull does not tilt farther than this from its place on the spine.
+const JAW_ATTACK = 45;     // ms. The jaw opens fast and closes a little slower, like a real mouth.
+const JAW_RELEASE = 90;
+const EAR_RULE = { visibility: 0.5, margin: 0.02 };
 const MAX_ROLL = Math.PI / 3;   // a shoulder line that is tilted more than this is a tracker error or a person who lies down
 
 // A point is used only when the tracker is sure of it and it is in the picture. The tracker also guesses
@@ -49,7 +57,8 @@ export function createBodyFollower(anchors) {
     sy: 1,                 // pixels for one cm along the trunk; always sx * ratio
     ratio: 1,              // height scale / width scale of this person. The hips measure it; it stays when the hips go out of view.
     yaw: 0,
-    mouthShift: [0, 0],    // cm, in the frame of "fit"
+    headRoll: 0,           // rad. The skull tilts by this angle about the top of the spine, in the picture plane.
+    jaw: 0,                // 0 (closed) to 1 (wide open), from the face tracker. See setJaw.
     usedHips: false,
     // Each arm piece: { a, b, tx, ty } (model cm, not turned -> picture pixels, a similarity), or null when that arm is not tracked.
     // The name "arms" stays, but it holds the pieces of all four limbs (arms and legs).
@@ -123,26 +132,33 @@ export function createBodyFollower(anchors) {
     state.yaw = yaw;
     state.usedHips = measured.usedHips;
     state.ratio = ratio;
-    const k = first ? 1 : blendFactor(elapsedMs, FIT_TIME);
+    // How far (in cm of the person) the fit has to move in this step. A big distance means a fast move: use a short time.
+    const moveCm = Math.hypot(solved.tx - state.fit.tx, solved.ty - state.fit.ty) / Math.max(state.sx, 1e-6);
+    const speed = clamp((moveCm - FIT_STILL_CM) / (FIT_FAST_CM - FIT_STILL_CM), 0, 1);
+    const k = first ? 1 : blendFactor(elapsedMs, FIT_TIME_STILL + (FIT_TIME_FAST - FIT_TIME_STILL) * speed);
     for (const key of AFFINE_KEYS) state.fit[key] += (solved[key] - state.fit[key]) * k;
     state.sx += (solved.sx - state.sx) * k;
     state.sy += (solved.sy - state.sy) * k;
 
-    // The head moves separately from the trunk. Move the mouth meshes to the tracked mouth.
-    const mouthL = landmarks[POSE.mouthL], mouthR = landmarks[POSE.mouthR];
-    let wantX = 0, wantY = 0;
-    if (usable(mouthL, SHOULDER_RULE) && usable(mouthR, SHOULDER_RULE)) {
-      const [px, py] = toPixels({ x: (mouthL.x + mouthR.x) / 2, y: (mouthL.y + mouthR.y) / 2 });
-      const [mx, my] = invertAffine2D(state.fit, px, py);
-      const home = turnedXY(anchors.mouth, yaw);
-      wantX = mx - home[0];
-      wantY = my - home[1];
-      const far = Math.hypot(wantX, wantY);
-      if (far > MOUTH_LIMIT) { wantX *= MOUTH_LIMIT / far; wantY *= MOUTH_LIMIT / far; }
+    // The head tilts about the top of the spine, so the skull stays on the neck. The tilt is the angle of the line
+    // between the two ears (or the two mouth corners) minus the angle of the shoulder line, in the picture.
+    // A turned body is narrower in the picture (by cos of the turn), which would make a tilted line look steeper.
+    // The width of the line is divided by that, so the angle is the tilt in the person's own plane.
+    const widen = 1 / Math.max(0.5, Math.cos(yaw));
+    const lineAngle = (a, b) => Math.atan2(a[1] - b[1], (a[0] - b[0]) * widen);
+    let wantRoll = 0;
+    const earL = landmarks[POSE.earL], earR = landmarks[POSE.earR], mouthL = landmarks[POSE.mouthL], mouthR = landmarks[POSE.mouthR];
+    const headPair = usable(earL, EAR_RULE) && usable(earR, EAR_RULE) ? [earL, earR]
+      : usable(mouthL, SHOULDER_RULE) && usable(mouthR, SHOULDER_RULE) ? [mouthL, mouthR] : null;
+    if (headPair) {
+      const [a, b] = headPair.map(toPixels);
+      if (a[0] > b[0]) {      // the person's left side is on the right of the picture; if not, the points are not a head
+        let turn = lineAngle(a, b) - lineAngle(seenL, seenR);
+        turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+        wantRoll = clamp(turn, -HEAD_LIMIT, HEAD_LIMIT);
+      }
     }
-    const km = first ? 1 : blendFactor(elapsedMs, MOUTH_TIME);
-    state.mouthShift[0] += (wantX - state.mouthShift[0]) * km;
-    state.mouthShift[1] += (wantY - state.mouthShift[1]) * km;
+    state.headRoll += (wantRoll - state.headRoll) * (first ? 1 : blendFactor(elapsedMs, HEAD_TIME));
 
     // Arms. The upper arm goes from the shoulder to the elbow. The forearm with the hand goes from the elbow
     // toward the wrist. With no wrist in view the forearm continues the line of the upper arm.
@@ -198,12 +214,21 @@ export function createBodyFollower(anchors) {
     return true;
   }
 
+  // value: how far the mouth is open, 0 to 1, from the face tracker; null when no face is found (the jaw closes).
+  // It is separate from follow(): the face tracker runs less often than the pose tracker.
+  function setJaw(value, elapsedMs) {
+    const want = Number.isFinite(value) ? clamp(value, 0, 1) : 0;
+    state.jaw += (want - state.jaw) * blendFactor(elapsedMs, want > state.jaw ? JAW_ATTACK : JAW_RELEASE);
+  }
+
   function lose() {
+    state.headRoll = 0;
+    state.jaw = 0;
     state.found = false;
     state.usedHips = false;
     state.ratio = 1;       // the next person can have a different trunk proportion
     for (const memory of armMemory) { memory.elbow = false; memory.wrist = false; memory.lostMs = 0; }
   }
 
-  return { state, follow, lose };
+  return { state, follow, setJaw, lose };
 }

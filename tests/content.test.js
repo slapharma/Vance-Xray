@@ -38,7 +38,7 @@ const BASE = {
   ],
 };
 
-const MESH_NAMES = ["tongue", "jaw", "teeth", "sphincter", "ileum", "caecum", "sigmoid", "descending", "rectum"];
+const MESH_NAMES = ["tongue", "jaw", "teeth", "teethLower", "sphincter", "ileum", "caecum", "sigmoid", "descending", "rectum"];
 
 // Copies the base content, lets the test break one thing, and returns the problems list.
 function problemsAfter(change) {
@@ -310,7 +310,7 @@ const PICTURE = {
 
 describe("conditionPicture step index", () => {
   it("returns the levels of the step at the index, by mesh name", () => {
-    assert.deepStrictEqual(conditionPicture(PICTURE, 1).levels, { tongue: 0.4, jaw: 0.4, teeth: 0.4, ileum: 0.7 });
+    assert.deepStrictEqual(conditionPicture(PICTURE, 1).levels, { tongue: 0.4, jaw: 0.4, teeth: 0.4, teethLower: 0.4, ileum: 0.7 });
   });
 
   it("returns the pattern of the condition", () => {
@@ -330,7 +330,7 @@ describe("conditionPicture step index", () => {
   });
 
   it("rounds an index of 1.4 down to the same step", () => {
-    assert.deepStrictEqual(conditionPicture(PICTURE, 1.4).levels, { tongue: 0.4, jaw: 0.4, teeth: 0.4, ileum: 0.7 });
+    assert.deepStrictEqual(conditionPicture(PICTURE, 1.4).levels, { tongue: 0.4, jaw: 0.4, teeth: 0.4, teethLower: 0.4, ileum: 0.7 });
   });
 
   it("uses the first step for a NaN index", () => {
@@ -354,7 +354,7 @@ describe("conditionPicture levels and focus", () => {
 
   it("lists in focus every mesh of every step and the highlight", () => {
     const focus = [...conditionPicture(PICTURE, 0).focus].sort();
-    assert.deepStrictEqual(focus, ["caecum", "ileum", "jaw", "rectum", "sphincter", "teeth", "tongue"]);
+    assert.deepStrictEqual(focus, ["caecum", "ileum", "jaw", "rectum", "sphincter", "teeth", "teethLower", "tongue"]);
   });
 
   it("gives the same focus whichever step is shown", () => {
@@ -429,7 +429,7 @@ describe("organPicture", () => {
     assert.deepStrictEqual(organPicture({ parts: ["mouth", "anus"] }), {
       pattern: "none",
       levels: {},
-      focus: ["tongue", "jaw", "teeth", "sphincter"],
+      focus: ["tongue", "jaw", "teeth", "teethLower", "sphincter"],
       pouches: 0,
       inflamedPouches: 0,
       growth: 0,

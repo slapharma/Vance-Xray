@@ -47,6 +47,31 @@ const trackedHipMid = (landmarks) => {
   return [(lx + rx) / 2, (ly + ry) / 2];
 };
 
+// A synthetic pose that holds only the points the head roll reads: both shoulders, both ears and both mouth corners,
+// in picture pixels (y up). The shoulder line runs at shoulderAngle, the ear line at shoulderAngle + earAngle and the
+// mouth line at shoulderAngle + mouthAngle. The person's left side is on the right of the picture, as the follower expects.
+function headPose({ shoulderAngle = 0, earAngle = 0, mouthAngle = earAngle, earsVisible = true, earsReversed = false } = {}) {
+  const at = (px, py, visibility = 1) => ({ x: px / W, y: 1 - py / H, z: 0, visibility });
+  const landmarks = Array.from({ length: 33 }, () => undefined);
+  const s = shoulderAngle;
+  landmarks[POSE.shoulderL] = at(400 + 80 * Math.cos(s), 300 + 80 * Math.sin(s));
+  landmarks[POSE.shoulderR] = at(400 - 80 * Math.cos(s), 300 - 80 * Math.sin(s));
+  const e = s + earAngle;
+  const earVisibility = earsVisible ? 1 : 0;
+  landmarks[POSE.earR] = at(400, 200, earVisibility);
+  landmarks[POSE.earL] = at(400 + 60 * Math.cos(e), 200 + 60 * Math.sin(e), earVisibility);
+  const m = s + mouthAngle;
+  landmarks[POSE.mouthR] = at(400, 380);
+  landmarks[POSE.mouthL] = at(400 + 40 * Math.cos(m), 380 + 40 * Math.sin(m));
+  if (earsReversed) {
+    // The left ear is now on the left of the picture: the ears are not in the person's order.
+    const leftEar = landmarks[POSE.earL];
+    landmarks[POSE.earL] = landmarks[POSE.earR];
+    landmarks[POSE.earR] = leftEar;
+  }
+  return landmarks;
+}
+
 describe("createBodyFollower follow on the demo pose", () => {
   it("maps the left shoulder onto the tracked left shoulder on the first frame", () => {
     const { landmarks, world } = demoPose(T, ANCHORS, W, H);
@@ -201,10 +226,44 @@ describe("createBodyFollower smoothing", () => {
     return { body, before, target: { ...reference.state.fit } };
   }
 
-  it("moves about 63 percent of the way to the new pose after one time constant of 90 ms", () => {
-    // FIT_TIME is 90 ms in body.js. After one time constant the fit has moved 1 - 1/e of the way.
-    const { body, before, target } = followTwoFrames(90);
-    const expected = before.tx + (target.tx - before.tx) * (1 - Math.exp(-1));
+  // Frame 1 is the demo at t = 0 (no turn, no roll). Frame 2 is the same frame moved sideways by shiftCm, measured
+  // in the model's own scale (cm times the shoulder scale). No world points are given, so the turn stays at 0.
+  // A sideways move changes only tx, so the expected tx is the old tx plus the move in pixels times the smoothing share.
+  function followMovedFrame(shiftCm, elapsedMs) {
+    const body = createBodyFollower(ANCHORS);
+    const first = demoPose(0, ANCHORS, W, H);
+    body.follow(first.landmarks, null, 0, W, H);
+    const before = { ...body.state.fit };
+    const shiftPx = shiftCm * body.state.sx;
+    const moved = first.landmarks.map((point) => ({ ...point, x: point.x + shiftPx / W }));
+    body.follow(moved, null, elapsedMs, W, H);
+    return { body, before, shiftPx };
+  }
+
+  it("moves a still fit (under 0.4 cm) with a time of 150 ms: 1 - 1/e of the way after 150 ms", () => {
+    // A move of 0.1 cm is still, so the time is FIT_TIME_STILL = 150 ms.
+    const { body, before, shiftPx } = followMovedFrame(0.1, 150);
+    const expected = before.tx + shiftPx * (1 - Math.exp(-1));
+    assert.ok(Math.abs(body.state.fit.tx - expected) < EXACT, `tx was ${body.state.fit.tx}, expected ${expected}`);
+  });
+
+  it("moves a fast fit (3 cm) with a time of 40 ms: 1 - 1/e of the way after 40 ms", () => {
+    // A move of 3 cm is fast, so the time is FIT_TIME_FAST = 40 ms. A fixed 90 ms time would give only 0.36 of the way after 40 ms.
+    const { body, before, shiftPx } = followMovedFrame(3, 40);
+    const expected = before.tx + shiftPx * (1 - Math.exp(-1));
+    assert.ok(Math.abs(body.state.fit.tx - expected) < EXACT, `tx was ${body.state.fit.tx}, expected ${expected}`);
+  });
+
+  it("keeps the fast time of 40 ms for a move of 6 cm, which is over 3 cm", () => {
+    const { body, before, shiftPx } = followMovedFrame(6, 40);
+    const expected = before.tx + shiftPx * (1 - Math.exp(-1));
+    assert.ok(Math.abs(body.state.fit.tx - expected) < EXACT, `tx was ${body.state.fit.tx}, expected ${expected}`);
+  });
+
+  it("uses a time of 95 ms for a move of 1.7 cm, halfway between the still and fast times", () => {
+    // Speed = (1.7 - 0.4) / (3 - 0.4) = 0.5, so the time is 150 + (40 - 150) * 0.5 = 95 ms.
+    const { body, before, shiftPx } = followMovedFrame(1.7, 95);
+    const expected = before.tx + shiftPx * (1 - Math.exp(-1));
     assert.ok(Math.abs(body.state.fit.tx - expected) < EXACT, `tx was ${body.state.fit.tx}, expected ${expected}`);
   });
 
@@ -420,81 +479,162 @@ describe("createBodyFollower turn of the body", () => {
   });
 });
 
-describe("createBodyFollower mouth shift", () => {
-  it("keeps the mouth shift near zero for the demo pose", () => {
-    // The demo places the head rigidly on the trunk, so a correct turn leaves the mouth at home.
-    // (An earlier rule made every turn 0.08 rad too small, which moved the mouth about 0.8 cm. This test found it.)
-    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
+describe("createBodyFollower head roll", () => {
+  // Positive roll is counter-clockwise in the picture (y up): the person's left ear is higher than the right ear.
+  it("gives a roll of 0 when the ears and the shoulders are level", () => {
     const body = createBodyFollower(ANCHORS);
-    body.follow(landmarks, world, 0, W, H);
-    assert.ok(Math.abs(body.state.mouthShift[0]) < 0.05, `x was ${body.state.mouthShift[0]}`);
-    assert.ok(Math.abs(body.state.mouthShift[1]) < 0.05, `y was ${body.state.mouthShift[1]}`);
+    body.follow(headPose(), null, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll) < EXACT, `roll was ${body.state.headRoll}`);
   });
 
-  // The limit is on the distance (x and y together), so a far mouth gives a shift of length 9 cm.
-  const shiftLength = (body) => Math.hypot(body.state.mouthShift[0], body.state.mouthShift[1]);
-
-  it("clamps the mouth shift to 9 cm, to the right, when the mouth is far to the right", () => {
-    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
-    // 0.3 of the picture width is about 48 cm in the model, and the mouth stays in the picture.
-    // The shift must stop at the limit.
-    landmarks[POSE.mouthL].x += 0.3;
-    landmarks[POSE.mouthR].x += 0.3;
+  // The model's shoulder anchors are 0.001 cm apart in height (meta.json), which tilts the shoulder line by about
+  // 3e-5 rad. So the roll reads about -3e-5 here, not exactly 0. The tolerance of 1e-4 rad allows for that.
+  it("gives a roll near 0 at the demo's start, where the head is level", () => {
+    const { landmarks, world } = demoPose(0, ANCHORS, W, H);
     const body = createBodyFollower(ANCHORS);
     body.follow(landmarks, world, 0, W, H);
-    assert.ok(Math.abs(shiftLength(body) - 9) < 1e-9, `length was ${shiftLength(body)}`);
-    assert.ok(body.state.mouthShift[0] > 8.9, `x was ${body.state.mouthShift[0]}`);
+    assert.ok(Math.abs(body.state.headRoll) < 1e-4, `roll was ${body.state.headRoll}`);
   });
 
-  it("clamps the mouth shift to 9 cm, to the left, when the mouth is far to the left", () => {
-    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
-    landmarks[POSE.mouthL].x -= 0.5;
-    landmarks[POSE.mouthR].x -= 0.5;
+  it("gives a positive roll, counter-clockwise with y up, when the left ear is higher in the picture", () => {
     const body = createBodyFollower(ANCHORS);
-    body.follow(landmarks, world, 0, W, H);
-    assert.ok(Math.abs(shiftLength(body) - 9) < 1e-9, `length was ${shiftLength(body)}`);
-    assert.ok(body.state.mouthShift[0] < -8.9, `x was ${body.state.mouthShift[0]}`);
+    body.follow(headPose({ earAngle: 0.3 }), null, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll - 0.3) < EXACT, `roll was ${body.state.headRoll}`);
   });
 
-  it("clamps the mouth shift to 9 cm, downward, when the mouth is far down the picture", () => {
-    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
-    // Landmark y grows downward, so a larger y moves the mouth down the picture and down the model.
-    landmarks[POSE.mouthL].y += 0.5;
-    landmarks[POSE.mouthR].y += 0.5;
+  it("gives a negative roll when the left ear is lower in the picture", () => {
     const body = createBodyFollower(ANCHORS);
-    body.follow(landmarks, world, 0, W, H);
-    assert.ok(Math.abs(shiftLength(body) - 9) < 1e-9, `length was ${shiftLength(body)}`);
-    assert.ok(body.state.mouthShift[1] < -8.9, `y was ${body.state.mouthShift[1]}`);
+    body.follow(headPose({ earAngle: -0.3 }), null, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll + 0.3) < EXACT, `roll was ${body.state.headRoll}`);
   });
 
-  it("clamps a shift that is both right and down to a radial length of 9 cm", () => {
-    // A per-axis clamp would give a length near 12.7 cm here. The limit is on the distance.
-    const { landmarks, world } = demoPose(T, ANCHORS, W, H);
-    landmarks[POSE.mouthL].x += 0.3;
-    landmarks[POSE.mouthR].x += 0.3;
-    landmarks[POSE.mouthL].y += 0.5;
-    landmarks[POSE.mouthR].y += 0.5;
+  it("subtracts the shoulder tilt: ears 0.3 rad from a shoulder line tilted 0.2 rad give a roll of 0.3", () => {
     const body = createBodyFollower(ANCHORS);
-    body.follow(landmarks, world, 0, W, H);
-    assert.ok(Math.abs(shiftLength(body) - 9) < 1e-9, `length was ${shiftLength(body)}`);
-    assert.ok(body.state.mouthShift[0] > 0, `x was ${body.state.mouthShift[0]}`);
-    assert.ok(body.state.mouthShift[1] < 0, `y was ${body.state.mouthShift[1]}`);
+    body.follow(headPose({ shoulderAngle: 0.2, earAngle: 0.3 }), null, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll - 0.3) < EXACT, `roll was ${body.state.headRoll}`);
   });
 
-  it("moves the mouth shift by 1.6 px over the shoulder scale for a 0.002 move to the right", () => {
-    // 0.002 of the width is 1.6 px. The change in the shift is that distance divided by sx (the roll changes it by 0.1 %).
-    const plain = demoPose(T, ANCHORS, W, H);
-    const baseline = createBodyFollower(ANCHORS);
-    baseline.follow(plain.landmarks, plain.world, 0, W, H);
-
-    const moved = demoPose(T, ANCHORS, W, H);
-    moved.landmarks[POSE.mouthL].x += 0.002;
-    moved.landmarks[POSE.mouthR].x += 0.002;
+  it("uses the mouth corners when the ears are not visible", () => {
     const body = createBodyFollower(ANCHORS);
-    body.follow(moved.landmarks, moved.world, 0, W, H);
+    body.follow(headPose({ earsVisible: false, earAngle: 0, mouthAngle: 0.3 }), null, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll - 0.3) < EXACT, `roll was ${body.state.headRoll}`);
+  });
 
-    const change = body.state.mouthShift[0] - baseline.state.mouthShift[0];
-    assert.ok(Math.abs(change - 1.6 / body.state.sx) < 0.005, `change was ${change}, want ${1.6 / body.state.sx}`);
+  it("uses the ears, not the mouth corners, when both are visible", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.follow(headPose({ earAngle: 0.3, mouthAngle: -0.3 }), null, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll - 0.3) < EXACT, `roll was ${body.state.headRoll}`);
+  });
+
+  it("gives a roll of 0 when the ears are reversed in the picture", () => {
+    // The same tilt as the positive-roll test, with the ears swapped: the points are not a head in the right order.
+    const body = createBodyFollower(ANCHORS);
+    body.follow(headPose({ earAngle: 0.3, earsReversed: true }), null, 0, W, H);
+    assert.equal(body.state.headRoll, 0);
+  });
+
+  it("clamps the roll to +0.6 rad when the ears tilt farther than the limit", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.follow(headPose({ earAngle: 1.0 }), null, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll - 0.6) < EXACT, `roll was ${body.state.headRoll}`);
+  });
+
+  it("clamps the roll to -0.6 rad when the ears tilt farther than the limit the other way", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.follow(headPose({ earAngle: -1.0 }), null, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll + 0.6) < EXACT, `roll was ${body.state.headRoll}`);
+  });
+
+  it("snaps to the full roll on the first frame, with no smoothing", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.follow(headPose({ earAngle: 0.3 }), null, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll - 0.3) < EXACT, `roll was ${body.state.headRoll}`);
+  });
+
+  it("moves 1 - 1/e of the way to a new roll after one time of 110 ms", () => {
+    // HEAD_TIME is 110 ms in body.js. The first frame is level; the second frame tilts the ears by 0.3 rad.
+    const body = createBodyFollower(ANCHORS);
+    body.follow(headPose({ earAngle: 0 }), null, 0, W, H);
+    body.follow(headPose({ earAngle: 0.3 }), null, 110, W, H);
+    assert.ok(Math.abs(body.state.headRoll - 0.3 * (1 - Math.exp(-1))) < EXACT, `roll was ${body.state.headRoll}`);
+  });
+
+  it("does not move the roll when zero time has passed", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.follow(headPose({ earAngle: 0 }), null, 0, W, H);
+    body.follow(headPose({ earAngle: 0.3 }), null, 0, W, H);
+    assert.equal(body.state.headRoll, 0);
+  });
+
+  it("reaches the new roll after a long gap between frames", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.follow(headPose({ earAngle: 0 }), null, 0, W, H);
+    body.follow(headPose({ earAngle: 0.3 }), null, 10000, W, H);
+    assert.ok(Math.abs(body.state.headRoll - 0.3) < EXACT, `roll was ${body.state.headRoll}`);
+  });
+});
+
+describe("createBodyFollower jaw", () => {
+  it("opens with an attack of 45 ms: 1 - 1/e of the way after 45 ms", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.setJaw(1, 45);
+    assert.ok(Math.abs(body.state.jaw - (1 - Math.exp(-1))) < EXACT, `jaw was ${body.state.jaw}`);
+  });
+
+  it("closes with a release of 90 ms: 1 - 1/e of the way after 90 ms", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.setJaw(1, 10000);
+    body.setJaw(0, 90);
+    assert.ok(Math.abs(body.state.jaw - Math.exp(-1)) < EXACT, `jaw was ${body.state.jaw}`);
+  });
+
+  it("opens faster than it closes: 45 ms moves the jaw farther up than it moves the jaw down", () => {
+    // Opening 45 ms moves 0.632 of the way. Closing 45 ms moves 0.393 of the way, so the jaw stays above 0.6.
+    const opening = createBodyFollower(ANCHORS);
+    opening.setJaw(1, 45);
+    const closing = createBodyFollower(ANCHORS);
+    closing.setJaw(1, 10000);
+    closing.setJaw(0, 45);
+    assert.ok(opening.state.jaw > 1 - closing.state.jaw, `opened to ${opening.state.jaw}, closed to ${closing.state.jaw}`);
+  });
+
+  it("closes the jaw when the value is null", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.setJaw(1, 10000);
+    body.setJaw(null, 90);
+    assert.ok(Math.abs(body.state.jaw - Math.exp(-1)) < EXACT, `jaw was ${body.state.jaw}`);
+  });
+
+  it("closes the jaw when the value is NaN", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.setJaw(1, 10000);
+    body.setJaw(NaN, 90);
+    assert.ok(Math.abs(body.state.jaw - Math.exp(-1)) < EXACT, `jaw was ${body.state.jaw}`);
+  });
+
+  it("clamps a value above 1 to 1", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.setJaw(5, 10000);
+    assert.ok(Math.abs(body.state.jaw - 1) < EXACT, `jaw was ${body.state.jaw}`);
+  });
+
+  it("clamps a value below 0 to 0", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.setJaw(1, 10000);
+    body.setJaw(-3, 10000);
+    assert.ok(Math.abs(body.state.jaw) < EXACT, `jaw was ${body.state.jaw}`);
+  });
+
+  it("moves to a value between 0 and 1 as it is", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.setJaw(0.4, 10000);
+    assert.ok(Math.abs(body.state.jaw - 0.4) < EXACT, `jaw was ${body.state.jaw}`);
+  });
+
+  it("does not move the jaw when zero time has passed", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.setJaw(1, 0);
+    assert.equal(body.state.jaw, 0);
   });
 });
 
@@ -505,6 +645,23 @@ describe("createBodyFollower lose", () => {
     body.follow(landmarks, world, 0, W, H);
     body.lose();
     assert.equal(body.state.found, false);
+  });
+
+  it("resets the head roll and the jaw to 0", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.follow(headPose({ earAngle: 0.3 }), null, 0, W, H);
+    body.setJaw(1, 10000);
+    body.lose();
+    assert.equal(body.state.headRoll, 0);
+    assert.equal(body.state.jaw, 0);
+  });
+
+  it("snaps the roll to the first frame after lose(), with no smoothing from the old roll", () => {
+    const body = createBodyFollower(ANCHORS);
+    body.follow(headPose({ earAngle: 0.3 }), null, 0, W, H);
+    body.lose();
+    body.follow(headPose({ earAngle: -0.2 }), null, 0, W, H);
+    assert.ok(Math.abs(body.state.headRoll + 0.2) < EXACT, `roll was ${body.state.headRoll}`);
   });
 });
 

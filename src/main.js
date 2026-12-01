@@ -4,7 +4,8 @@ import { createStage } from "./stage.js";
 import { createBodyFollower } from "./body.js";
 import { createOverlay } from "./overlay.js";
 import { loadPoseTracker, readPose } from "./trackers.js";
-import { demoPose, demoPlacement } from "./demo.js";
+import { demoPose, demoPlacement, demoJaw } from "./demo.js";
+import { loadFaceTracker, faceCrop, readJaw, FACE_SIZE } from "./face.js";
 import { validateContent, conditionPicture, organPicture, EMPTY_PICTURE } from "./content.js";
 import { meshesForPart, PART_LABEL_POINT } from "./config.js";
 import { videoInputs, chosenCamera, cameraConstraints, cameraGone, cameraForgotten } from "./cameras.js";
@@ -18,12 +19,13 @@ const DEBUG = query.has("debug");
 const BODY_LOST_MS = 400;      // keep the model for a short time when the tracker misses a frame
 
 const stageEl = el("stage"), video = el("video"), statusEl = el("status");
+let faceLoading = false;
 let storage = null;
 try { storage = window.localStorage; } catch { /* storage is blocked: settings last for this visit only */ }
 const settings = createSettings(storage);
 
 // What the user selected. Nothing here is saved, and nothing here is about the user's health.
-const app = { mode: null, organId: null, conditionId: null, step: 0, stream: null, tracker: null, needsDraw: true };
+const app = { mode: null, organId: null, conditionId: null, step: 0, stream: null, tracker: null, face: null, needsDraw: true };
 let view = null;               // { content, meta, stage, overlay, follower, ... }, made one time
 
 function setStatus(text, tone = "") {
@@ -266,6 +268,31 @@ function drawExplore() {
   overlay.draw({ stage, focus: picture.focus, showLabels: settings.state.labels, posePoints: null });
 }
 
+// The face tracker runs on every second camera picture, on a crop around the face. It sets view.jaw (0 to 1, or null).
+const faceCanvas = document.createElement("canvas");
+faceCanvas.width = faceCanvas.height = FACE_SIZE;
+const faceContext = faceCanvas.getContext("2d", { willReadFrequently: false });
+let faceTick = 0, faceFailures = 0;
+const FACE_LOAD_MS = 30000;
+const FACE_MAX_FAILURES = 5;   // in a row. Then the face tracker is switched off (the jaw stays closed) and can load again later.
+function detectFace(now) {
+  if (!app.face || ++faceTick % 2) return;
+  const crop = view.lastPose && video.videoWidth ? faceCrop(view.lastPose.landmarks, video.videoWidth, video.videoHeight) : null;
+  if (!crop) { view.jaw = null; return; }
+  try {
+    faceContext.drawImage(video, crop.x, crop.y, crop.size, crop.size, 0, 0, FACE_SIZE, FACE_SIZE);
+    view.jaw = readJaw(app.face.detectForVideo(faceCanvas, now));
+    faceFailures = 0;
+  } catch (error) {
+    view.jaw = null;           // a face tracker that fails must not stop the picture
+    if (++faceFailures >= FACE_MAX_FAILURES) {
+      console.warn("Face tracker switched off, the jaw stays closed:", error && error.message ? error.message : error);
+      app.face = null;
+      faceFailures = 0;
+    }
+  }
+}
+
 function frame() {
   requestAnimationFrame(frame);
   if (!view || !app.mode) return;
@@ -279,13 +306,21 @@ function frame() {
     const now = performance.now(), elapsed = now - view.lastNow;
     if (DEMO) {
       view.lastNow = now;
+      view.follower.setJaw(demoJaw(now / 1000), elapsed);
       drawMirror(now, elapsed, demoPose(now / 1000, view.meta.anchors, view.stage.size.width, view.stage.size.height));
       return;
     }
-    if (!app.tracker || video.readyState < 2 || video.currentTime === view.lastVideoTime) return;   // no new camera picture
-    view.lastVideoTime = video.currentTime;
+    if (!app.tracker || video.readyState < 2) return;
+    // The trackers run only for a new camera picture. The model is drawn at every screen refresh: with no new
+    // picture, the follower moves on toward the last tracked pose, so the motion stays smooth between the pictures.
+    if (video.currentTime !== view.lastVideoTime) {
+      view.lastVideoTime = video.currentTime;
+      view.lastPose = readPose(app.tracker.detectForVideo(video, now));
+      detectFace(now);
+    }
     view.lastNow = now;
-    drawMirror(now, elapsed, readPose(app.tracker.detectForVideo(video, now)));
+    view.follower.setJaw(view.jaw, elapsed);
+    drawMirror(now, elapsed, view.lastPose);
     const state = view.follower.state;
     let numbers = "";
     if (DEBUG && state.found) {
@@ -335,6 +370,7 @@ async function enterExplore(reason) {
     await getView();
     stopCamera();
     view.lastPose = null;      // an old pose must not be drawn when the mirror starts again
+    view.jaw = null;           // and an old jaw value must not open the mouth of the next person
     view.follower.lose();
     stageEl.style.setProperty("--aspect", "1");
     showMode("explore");
@@ -396,6 +432,7 @@ async function startMirror() {
     setStatus("Loading the model…");
     await getView();
     if (replaced()) return;
+    view.jaw = null;
     if (DEMO) {
       stageEl.style.setProperty("--aspect", "1.3333");
       showMode("mirror");
@@ -420,6 +457,16 @@ async function startMirror() {
     setStatus("Loading the body tracker. The first time takes some seconds…");
     if (!app.tracker) app.tracker = await loadPoseTracker();
     if (replaced()) return;
+    // The face tracker loads in the background. Without it the jaw stays closed; the X-ray works as before.
+    if (!app.face && !faceLoading) {
+      faceLoading = true;
+      // A load that stalls must not block the next try, so it has a time limit.
+      const limit = new Promise((resolve, reject) => setTimeout(() => reject(new Error("the face tracker took too long to load")), FACE_LOAD_MS));
+      Promise.race([loadFaceTracker(), limit])
+        .then((tracker) => { app.face = tracker; })
+        .catch((error) => console.warn("Face tracker not loaded, the jaw stays closed:", error && error.message ? error.message : error))
+        .finally(() => { faceLoading = false; });
+    }
     if (!stream.getTracks().some((track) => track.readyState === "live")) throw new Error("the camera stopped");
     if (video.videoWidth && video.videoHeight) stageEl.style.setProperty("--aspect", (video.videoWidth / video.videoHeight).toFixed(4));
     showMode("mirror");
@@ -498,6 +545,7 @@ if (DEMO) {
         }
         return view.stage.coverage();
       },
+      setJaw: (value) => view.follower.setJaw(value, 1e6),   // no smoothing: the value is used at once
       orbit: (next) => { view.orbitGoal = null; view.stage.setOrbit(next); },
       pick: (x, y) => view.stage.pick(x, y),
       locate: (pointName) => view.stage.locate(view.meta.labels[pointName]),

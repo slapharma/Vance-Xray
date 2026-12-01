@@ -3,7 +3,8 @@
 // Each entry draws one mesh from data/meshes.bin.
 // group: "tract" (always shown), "accessory", "skeleton", "outline" or "veil" (settings switch these).
 // gain lowers the glow of meshes that have many surfaces one behind the other.
-// head: the mesh follows the tracked mouth in Mirror mode.
+// head: the mesh tilts with the tracked head in Mirror mode (about the top of the spine).
+// jaw: the mesh also opens with the jaw (about the jaw joint). The jaw, the lower teeth and the tongue have it.
 export const MESHES = [
   { id: "veil", mesh: "skin", group: "veil", look: "veil", glow: 0x05090d, lit: 0x05090d, order: -10, gain: 1 },
   { id: "outline", mesh: "skin", group: "outline", look: "glow", glow: 0x4da6a6, lit: 0x4da6a6, order: 1, gain: 0.5 },
@@ -20,9 +21,10 @@ export const MESHES = [
   ...["armUpperL", "armLowerL", "armUpperR", "armLowerR", "legUpperL", "legLowerL", "legUpperR", "legLowerR"].map((piece) => (
     { id: "bone" + piece[0].toUpperCase() + piece.slice(1), mesh: "bone" + piece[0].toUpperCase() + piece.slice(1), arm: piece,
       group: "skeleton", glow: 0xc9dbe6, lit: 0xe8dfc8, order: 2, gain: 0.3 })),
-  { id: "jaw", mesh: "jaw", group: "tract", glow: 0xd6efff, lit: 0xe8dfc8, order: 3, gain: 0.5, head: true },
+  { id: "jaw", mesh: "jaw", group: "tract", glow: 0xd6efff, lit: 0xe8dfc8, order: 3, gain: 0.5, head: true, jaw: true },
   { id: "teeth", mesh: "teeth", group: "tract", glow: 0xffffff, lit: 0xf4f1e6, order: 4, gain: 0.7, head: true },
-  { id: "tongue", mesh: "tongue", group: "tract", glow: 0xff9fb4, lit: 0xd9788c, order: 4, gain: 0.8, head: true },
+  { id: "teethLower", mesh: "teethLower", group: "tract", glow: 0xffffff, lit: 0xf4f1e6, order: 4, gain: 0.7, head: true, jaw: true },
+  { id: "tongue", mesh: "tongue", group: "tract", glow: 0xff9fb4, lit: 0xd9788c, order: 4, gain: 0.8, head: true, jaw: true },
   { id: "glands", mesh: "glands", group: "tract", glow: 0xffd28a, lit: 0xd9a868, order: 4, gain: 0.9, head: true },
   { id: "liver", mesh: "liver", group: "accessory", glow: 0xc7775a, lit: 0x8f4a3a, order: 5, gain: 0.45 },
   { id: "gallbladder", mesh: "gallbladder", group: "accessory", glow: 0x8fe08a, lit: 0x5f9f58, order: 7, gain: 1 },
@@ -44,7 +46,7 @@ export const MESHES = [
 
 // A "part" is a name that the content file uses. Most parts are one mesh.
 export const PART_MESHES = {
-  mouth: ["tongue", "jaw", "teeth"],
+  mouth: ["tongue", "jaw", "teeth", "teethLower"],
   anus: ["sphincter"],
 };
 export const meshesForPart = (part) => PART_MESHES[part] || [part];
@@ -60,7 +62,7 @@ export const VEIL_CSS = "#05090d";
 // Pose tracker landmark numbers (MediaPipe Pose). "Left" and "right" are the person's own left and right.
 export const POSE = {
   mouthL: 9, mouthR: 10, shoulderL: 11, shoulderR: 12, elbowL: 13, elbowR: 14, wristL: 15, wristR: 16, hipL: 23, hipR: 24,
-  kneeL: 25, kneeR: 26, ankleL: 27, ankleR: 28,
+  kneeL: 25, kneeR: 26, ankleL: 27, ankleR: 28, earL: 7, earR: 8,
 };
 
 // The limb pieces. Each piece (the skin and the bones) follows two tracked joints in Mirror mode.
@@ -77,6 +79,7 @@ export const ARM_PIECES = LIMBS.flatMap((limb) => [limb.upper, limb.lower]);
 // A hip landmark is used only when the tracker is at least this sure that it can see the hip.
 export const HIP_VISIBILITY = 0.3;
 
+export const FACE_MODEL = new URL("../vendor/mediapipe/face_landmarker.task", import.meta.url).href;
 export const POSE_MODEL = new URL("../vendor/mediapipe/pose_landmarker_lite.task", import.meta.url).href;
 export const VISION_BUNDLE = new URL("../vendor/mediapipe/vision_bundle.mjs", import.meta.url).href;
 export const VISION_WASM = new URL("../vendor/mediapipe/wasm", import.meta.url).href;

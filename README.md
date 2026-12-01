@@ -14,7 +14,7 @@ Gut X-Ray is an educational picture of the digestive system, from the mouth to t
 
 You can use the page in two ways:
 
-- **X-Ray.** Your camera picture is shown. The digestive system and the skeleton are drawn on your body.
+- **X-Ray.** Your camera picture is shown. The digestive system and the skeleton are drawn on your body. The model follows your body. It also tilts the head and opens the jaw.
 - **No camera.** A 3D model of one adult is shown. You turn the model with your mouse or finger.
 
 You can select an organ to read what it does. You can select one of the seven Health Hub conditions to see how it can change the gut.
@@ -24,7 +24,8 @@ The folder and the project name are still `gut-explorer`. The page, the title an
 ## Status
 
 - The page is built and tested in demo mode. Open it with `?demo`. See "Run it".
-- The camera path has not been verified with a real camera. The fit, the arms and the legs are not proven on a real person. See "Known limits and open items".
+- The camera path has not been verified with a real camera. The fit, the arms, the legs, the head tilt, the jaw and the frame rate are not proven on a real person. See "Known limits and open items".
+- The head tilt and the jaw are new. Only the simulated person in demo mode and the unit tests check them.
 - All health text is a draft. No clinician has reviewed it.
 - The tool is not on the VANCE Health Hub yet.
 
@@ -60,7 +61,7 @@ The server listens on 127.0.0.1 only. Other computers and phones on your network
 | Address | What it shows |
 |---|---|
 | `http://localhost:8124/` | The page. Choose X-Ray or No camera. |
-| `http://localhost:8124/?demo` | A simulated person, with no camera. The status line says "Demo scene. No camera is in use." |
+| `http://localhost:8124/?demo` | A simulated person, with no camera. The head tilts and the jaw moves. The status line says "Demo scene. No camera is in use." |
 | `http://localhost:8124/?debug` | The page with the tracker points and the fit numbers in the status line. Use it for camera tests. |
 
 `?demo` and `?debug` can be used together. In demo mode the page draws the simulated person, so the fit is known exactly.
@@ -79,6 +80,8 @@ node --test "G:\My Drive\CLAUDE\Ai-projects-BRIAN\FableBuild\gut-explorer\tests\
 
 The pattern uses a wildcard. If Node does not find the tests with it, list the files in `tests\` one by one.
 
+`npm test` runs the same files. `package.json` defines it as `node --test tests/*.test.js`.
+
 ### Rebuild the mesh data
 
 Run this command in PowerShell. It reads the BodyParts3D archives and writes `data\meshes.bin` and `data\meta.json`.
@@ -92,12 +95,13 @@ The first argument is the archive folder. It must hold these files:
 - `partof_BP3D_4.0_obj_99.zip`
 - `isa_BP3D_4.0_obj_99.zip`
 - `partof_element_parts.txt`
+- `isa_element_parts.txt`
 
-The script stops when `partof_element_parts.txt` is missing. When a zip file is missing, the script skips it and prints `MISSING` for each part that it cannot find. Keep both zip files.
+The script stops with a `FileNotFoundError` when either text file is missing. It opens both without a check. The upper and lower teeth need `isa_element_parts.txt`. When a zip file is missing, the script skips it and prints `MISSING` for each part that it cannot find. Keep both zip files and both text files.
 
 The second argument is the output folder. The script overwrites `meshes.bin` and `meta.json` in that folder without a backup.
 
-To read the shoulder, hip, elbow, wrist, knee and ankle positions and the mesh bounds without writing files, add `--inspect` at the end of the command.
+To read the shoulder, hip, elbow, wrist, knee and ankle positions, the jaw joint, the neck and the mesh bounds without writing files, add `--inspect` at the end of the command.
 
 The archives are not in the project folder. At the time of writing they are in `C:\dev\gut-explorer-src\archive`.
 
@@ -118,21 +122,20 @@ The page itself does not scroll. On a window 920 pixels wide or less, the layout
 
 Select **X-Ray**, or select **Start the X-ray** on the first screen. Allow camera access when the browser asks.
 
-Stand back. The camera must see your shoulders and your hips. The page asks for the front camera at 1280 by 720 pixels, when the camera allows it. Your video stays on this device. The code does not record it and does not send it anywhere.
+Stand back. The camera must see your shoulders and your hips. For the head and the jaw, the camera must also see your face. The page asks for the front camera at 1280 by 720 pixels, when the camera allows it. Your video stays on this device. The code does not record it and does not send it anywhere.
 
-The first start loads the body tracker. The page says that the first time takes some seconds.
+The first start loads the body tracker. The page says that the first time takes some seconds. After the body tracker loads, the page loads the face tracker in the background. The picture does not wait for it. Until the face tracker is ready, the jaw stays closed.
 
 If the camera is blocked or a step fails, the page shows the No camera view.
 
 ### The body follower
 
-In X-Ray mode, the page finds your body in each camera frame and moves the model to match it. The rules are these:
+In X-Ray mode, the page finds your body in each camera picture and moves the model to match it. The rules are these:
 
 - **Shoulders** (tracker points 11 and 12) fix the position, the rotation and the width of the model. Both shoulders must be seen. A shoulder can be up to 5% outside the picture edge. Shoulders that are reversed, or tilted more than 60 degrees, give no fit for that frame.
 - **Hips** (tracker points 23 and 24) set only the height. The height is measured as a proportion of the width. The hips do not change the width or the position. The proportion moves slowly, over 250 ms. It stays when the hips leave the picture, so the model does not jump when the hips appear or disappear.
 - **Hip visibility.** The hips must be at least 50% sure, and inside the picture by 3%, to start. They can stay in use at 30% sure, and up to 5% outside the picture.
 - **Turn.** The turn of the body comes from the depth of the shoulders in the tracker's 3D result. Turns smaller than about 9 degrees are made smaller still. Larger turns are used as they are. The turn is smoothed over 260 ms.
-- **Mouth.** The mouth meshes (tongue, jaw and teeth) follow your mouth. They move at most 9 cm from their place on the trunk.
 - **Arms.** Each arm has two pieces. The upper arm goes from the shoulder to the elbow. The forearm and hand go from the elbow to the wrist. If the wrist is not seen, the forearm continues the line of the upper arm. A very short piece, which points at the camera, keeps its last direction.
 - **Legs.** Each leg has two pieces. The upper leg goes from the hip to the knee. The lower leg and foot go from the knee to the ankle. The leg needs a visible hip. The knee and ankle use the same visibility rules as the elbow and wrist.
 - **Lost limbs.** A limb that the tracker loses keeps its last pose for 350 ms. Then it returns to its place on the trunk.
@@ -144,7 +147,60 @@ The status line shows one of these messages:
 - "Tracking your shoulders. Stand back to show your hips for a better fit." Only the shoulders are used.
 - "No person found. Stand back so that the camera can see your shoulders and your hips."
 
-With `?debug`, the status line also shows the width scale, the height scale, the proportion, the turn in degrees and the number of limb pieces that are tracked, out of 8.
+With `?debug`, the status line also shows the width scale, the height scale, the proportion, the turn in degrees and the number of limb pieces that are tracked, out of 8. The status line does not show the head tilt or the jaw.
+
+### The head
+
+The skull tilts about the top of the spine. The pivot is the `neck` anchor in `data/meta.json`. The upper teeth stay with the skull.
+
+The tilt is the angle of the ear line in the picture, minus the angle of the shoulder line. The page uses the ears when both are at least 50% sure and inside the picture. If the ears are not usable, the page uses the mouth corners. The mouth corners need only 30% sure.
+
+The rules for the ears and the mouth corners are these:
+
+- The person's left ear must be on the right of the picture. The same rule applies to the mouth corners. If the two points are in the wrong order, the head goes level.
+- A tilt larger than 0.6 rad (about 34 degrees) is held at 0.6 rad.
+- When neither pair is usable, the head goes level.
+
+The tilt is smoothed over 110 ms. A positive tilt turns the left ear up, in the picture.
+
+The head moves only in the picture plane. The code does not read a nod or a turn of the head.
+
+### The jaw
+
+The jaw, the lower teeth (`teethLower`) and the tongue open about the jaw joint. The jaw joint is the `jawPivot` anchor in `data/meta.json`. At full opening the jaw turns 0.5 rad (about 29 degrees).
+
+The jaw opening comes from the face tracker. The jaw covers 63% of the change in 45 ms when it opens. It covers 63% of the change in 90 ms when it closes. The jaw opens faster than it closes.
+
+The face tracker is MediaPipe's face landmarker, in `vendor/mediapipe/face_landmarker.task`. The page reads its `jawOpen` score on a square crop of the camera picture:
+
+- The square is centred on your nose. The nose must be at least 50% sure.
+- The side of the square is 0.95 of the shoulder width in the picture. It is never less than 112 camera pixels, and never larger than the picture.
+- The crop is drawn to 256 by 256 pixels before the tracker reads it.
+- A score of 0.04 or less means a closed mouth. A score of 0.5 or more means a fully open mouth. The page maps the scores between these values in a straight line.
+- The tracker runs on every second new camera picture. The jaw keeps its value between the runs.
+- The tracker tries the GPU first, and then the CPU.
+
+When there is no nose, no shoulder or no face in the picture, the jaw closes.
+
+If the face tracker fails to load, the jaw stays closed. The rest of X-Ray mode works. The page shows no message for this. The page tries to load the face tracker again the next time you select X-Ray.
+
+### Smoothness
+
+The model moves in four steps:
+
+- The model is drawn at every screen refresh.
+- The trackers run only when the camera has a new picture.
+- Between pictures, the fit moves toward the last tracked pose. The motion stays smooth.
+- Each part has its own smoothing time. The time is the time to cover 63% of the change.
+
+The trunk fit depends on how far it has to move. The time is 150 ms when the fit is 0.4 cm or less from the tracked place. It is 40 ms when the fit is 3 cm or more from the tracked place. Between these values, the time changes in a straight line. A still person gets the long time. A person who moves gets the short time.
+
+The other times are these:
+
+- The turn: 260 ms.
+- The height proportion: 250 ms.
+- The head tilt: 110 ms.
+- The arms and the legs: the same time as the trunk.
 
 ### Camera choice
 
@@ -250,11 +306,12 @@ The test `marks the content as DRAFT, so that nobody ships it unreviewed without
 |---|---|---|---|---|
 | First argument to `serve.mjs` | `serve.mjs` | The port that the server listens on. For example `node serve.mjs 9000`. | No | 8124 |
 | `PORT` environment variable | `serve.mjs` | The port, when no first argument is given. | No | 8124 |
-| `?demo` in the address | `src/main.js` | Starts the demo with a simulated person and no camera. | No | Off |
+| `?demo` in the address | `src/main.js` | Starts the demo with a simulated person and no camera. The simulated head tilts and the simulated jaw moves. | No | Off |
 | `?debug` in the address | `src/main.js` | Shows the tracker points and the fit numbers. Used in X-Ray mode. | No | Off |
 | Display settings | Browser local storage, key `gut-xray/display-v1` (`src/settings.js`) | Saves the display settings and the camera choice in this browser. | No | See "Display settings" |
 | `content/gut.json` | Project folder | All organ and condition text, sources, the notice and the DRAFT status. | Yes. The page stops without it. | None |
 | `data/meta.json` and `data/meshes.bin` | Project folder | Model data: meshes, label points, body anchor points and the condition sites. | Yes. The page stops without them. | None |
+| `vendor/mediapipe/` | Project folder | The pose tracker, the face tracker and the MediaPipe runtime. The paths are `POSE_MODEL` and `FACE_MODEL` in `src/config.js`. | Yes for X-Ray mode. Without the face tracker the jaw stays closed. | None |
 
 The page loads `content/gut.json`, `data/meta.json` and `data/meshes.bin` from the project folder. Keep those paths.
 
@@ -273,7 +330,7 @@ These rules are part of the design. Do not break them when you change the conten
 5. **Each health statement has a source.** Each organ and condition cites at least one source key in `content/gut.json`. `validateContent` in `src/content.js` stops the page when a rule is broken. The page then shows the first three problems.
 6. **Sources use https.** Each source key needs an https address. Each condition's hub link must start with `https://vancehealthhub.co.uk/`.
 7. **Text is not run as HTML.** `src/cards.js` builds all text with `textContent`.
-8. **No request to another server.** The page loads its files from the project folder. The only `fetch` calls use local paths. The page does not load fonts or scripts from the internet. The source and hub links open in a new tab, and only when you click them.
+8. **No request to another server.** The page loads its files from the project folder. The only `fetch` calls use local paths. The face model and the pose model load from `vendor/mediapipe/`. The page does not load fonts or scripts from the internet. The source and hub links open in a new tab, and only when you click them.
 9. **No en dash and no em dash in VANCE text.** The content checker tests every string in `content/gut.json` for these characters. Write hyphens or commas instead.
 10. **A behavioural or medical claim with no source does not go into the page.** Mark it as an open question for the clinician. Use the `reviewNote` field.
 
@@ -294,31 +351,33 @@ The text that is not in `content/gut.json` is in `index.html` (the welcome text,
 - **`serve.mjs`**: a static file server. It listens on 127.0.0.1.
 - **`index.html`**: the page layout, the header, the stage, the side panel and the bottom bar. It loads `src/main.js` as a module. The import map sends `three` to `vendor/three.module.js`.
 - **`styles.css`**: the layout. It loads no other file.
-- **`src/main.js`**: start-up, the controls, the camera start and its fallback, organ and condition selection, touch and wheel handling, and the frame loop.
-- **`src/config.js`**: fixed values. `MESHES` lists every mesh that is drawn. `POSE` holds the tracker point numbers. `LIMBS` holds the two pieces of each arm and each leg.
-- **`src/body.js`**: the body follower. It finds the trunk, the turn, the mouth, the arms and the legs in each camera frame.
-- **`src/geometry.js`**: pure math for the fit, the turn and the smoothing.
-- **`src/stage.js`**: the three.js scene. In X-Ray mode, a flat camera works in picture pixels. In No camera mode, a perspective camera orbits the model.
+- **`src/main.js`**: start-up, the controls, the camera start and its fallback, organ and condition selection, touch and wheel handling, and the frame loop. The frame loop runs the pose tracker and the face tracker on each new camera picture. It starts the face tracker in the background, after the pose tracker loads.
+- **`src/config.js`**: fixed values. `MESHES` lists every mesh that is drawn, with the flags `head` and `jaw`. `POSE` holds the tracker point numbers, including the ears and the mouth corners. `LIMBS` holds the two pieces of each arm and each leg. `POSE_MODEL` and `FACE_MODEL` are the model paths.
+- **`src/body.js`**: the body follower. It finds the trunk, the turn, the head tilt, the arms and the legs in each camera picture. It also holds the jaw value and moves it toward the value from the face tracker.
+- **`src/face.js`**: the face tracker. It loads the face model, makes the square crop around the face, and reads the `jawOpen` score.
+- **`src/geometry.js`**: pure math for the fit, the turn, the head tilt and the smoothing.
+- **`src/stage.js`**: the three.js scene. In X-Ray mode, a flat camera works in picture pixels. The skull and the mouth meshes sit in a head group. The head group tilts about the `neck` anchor. The jaw meshes sit in a jaw group inside the head group. The jaw group turns about the `jawPivot` anchor. In No camera mode, a perspective camera orbits the model.
 - **`src/content.js`**: `validateContent` checks the content file. The picture functions turn a condition step into mesh levels.
 - **`src/cards.js`**: the lists and the cards.
 - **`src/overlay.js`** and **`src/labels.js`**: the organ names and their lines.
 - **`src/cameras.js`**: the camera list, the saved choice and the camera request. Pure functions.
 - **`src/settings.js`**: the display settings schema, the checks and the storage.
-- **`src/trackers.js`**: loads the body tracker from `vendor/mediapipe`.
-- **`src/demo.js`**: the simulated person for `?demo`.
+- **`src/trackers.js`**: loads the pose (body) tracker from `vendor/mediapipe` and reads its result.
+- **`src/demo.js`**: the simulated person for `?demo`. The simulated person has a tilting head and a moving jaw.
 - **`src/meshdata.js`**: reads one mesh from `data/meshes.bin`.
 
 ## The data
 
 ### Meshes
 
-`data/meta.json` lists 38 meshes. Each one is drawn by one entry in `MESHES` (`src/config.js`). The meshes are:
+`data/meta.json` lists 39 meshes. Each one is drawn by one entry in `MESHES` (`src/config.js`). The meshes are:
 
-- **Digestive tract:** tongue, jaw, teeth, salivary glands, oesophagus, stomach, duodenum, jejunum, ileum, caecum, appendix, ascending, transverse and descending colon, sigmoid colon, rectum and sphincter.
+- **Mouth:** tongue, jaw (the lower jaw bone), teeth (the upper teeth, which stay with the skull), teethLower (the lower teeth, which move with the jaw) and glands (the salivary glands).
+- **Digestive tract:** oesophagus, stomach, duodenum, jejunum, ileum, caecum, appendix, ascending, transverse and descending colon, sigmoid colon, rectum and sphincter.
 - **Accessory organs:** liver, gallbladder and pancreas.
-- **Body outline:** the skin mesh. It holds the head, the neck, the trunk and the four arm pieces. It has no legs.
+- **Body outline:** the skin mesh. It holds the head, the neck and the trunk. It has no arms and no legs. The four arm pieces (armUpperL, armLowerL, armUpperR and armLowerR) are separate meshes. The follower moves them with the tracked arms.
 - **Skeleton:** ribs, spine, pelvis, girdle (both clavicles, both shoulder blades and the sternum), and the skull without the lower jaw.
-- **Limb bones:** for each arm and each leg, one upper piece and one lower piece. The upper arm is the humerus. The lower arm is the radius, the ulna and the hand bones. The upper leg is the femur. The lower leg is the tibia, the fibula, the patella and the foot bones.
+- **Limb bones:** for each arm and each leg, one upper piece and one lower piece (boneArmUpperL to boneLegLowerR). The upper arm is the humerus. The lower arm is the radius, the ulna and the hand bones. The upper leg is the femur. The lower leg is the tibia, the fibula, the patella and the foot bones.
 
 The legs show as bones only. With the skeleton setting off, the legs are not drawn.
 
@@ -333,13 +392,19 @@ Each mesh has `nv` vertices and `ni` indices. Both are in `data/meta.json`.
 
 All values are little-endian. `src/meshdata.js` checks the counts, the offsets, the multiple of 3 and each index. A failed check throws a `RangeError`.
 
+The last block in `data/meta.json` ends at byte 3,291,912. That is the expected size of `data/meshes.bin`.
+
 ### Keys of `data/meta.json`
 
 - `source`: the credit text for BodyParts3D.
 - `units`: the coordinate text.
 - `meshes`: the list of meshes. Each entry has `name`, `nv`, `ni`, `min` (3 values), `size` (3 values), `offV` and `offI`.
-- `labels`: one label point for each mesh, and one for the anus. Each value is an x, y, z point in cm.
-- `anchors`: body points in cm. They are the shoulders, elbows, wrists, hips, knees, ankles and the mouth. The follower uses them to place the body in X-Ray mode.
+- `labels`: one label point for each of the 39 meshes, and one for the anus. Each value is an x, y, z point in cm.
+- `anchors`: body points in cm.
+  - `shoulderL`, `shoulderR`, `elbowL`, `elbowR`, `wristL`, `wristR`, `hipL`, `hipR`, `kneeL`, `kneeR`, `ankleL` and `ankleR` are the joint centres. The follower uses them to place the body in X-Ray mode.
+  - `mouth` is a point at the mouth, from the tongue mesh. The demo uses it.
+  - `neck` is the top of the spine: the top 1.5% of the spine mesh, by height. It is the pivot of the head tilt.
+  - `jawPivot` is the jaw joint: the middle of the two jaw joints (condyles) of the lower jaw. It is the pivot of the jaw.
 - `sites`: `pouches`, a list of 14 points, and `growth`, one point. They sit on the sigmoid colon. They show the examples in the condition pictures.
 
 ### Coordinates and units
@@ -354,14 +419,16 @@ All values are little-endian. `src/meshdata.js` checks the counts, the offsets, 
 
 The script reads the BodyParts3D 4.0 OBJ files from the archive folder. It does this in these steps:
 
-1. It reads `partof_element_parts.txt` for the group names. It loads the element files from the two zip files.
+1. It reads `partof_element_parts.txt` for the group names, and `isa_element_parts.txt` for the tooth names. It loads the element files from the two zip files.
 2. It merges the element files of each part into one mesh. It converts the source coordinates from millimetres to centimetres. It changes z-up to y-up.
-3. It measures the shoulder, elbow, wrist, hip, knee and ankle joint centres from the bone files. It sets the origin and moves every mesh to it.
-4. For the skin mesh, it keeps the head, the neck and the trunk. It takes out the four arm pieces, and it removes the legs below 9 cm under the lower hip.
-5. It reduces each mesh with vertex clustering. Vertices in one grid cell become one vertex at their mean. The script searches for the cell size that gives no more vertices than the target. The limit is 60000 vertices.
-6. It smooths the skin, the arm pieces and the liver with Laplacian smoothing.
-7. It splits the sigmoid colon from the descending colon. See below.
-8. It writes each mesh as 16-bit positions and 16-bit indices. It writes `meshes.bin` and `meta.json` to the output folder.
+3. It measures the shoulder, elbow, wrist, hip, knee and ankle joint centres from the bone files. It finds the jaw joint and the neck. It sets the origin to the average of the shoulder and hip centres, and moves every mesh to it.
+4. For the skin mesh, it keeps the head, the neck and the trunk. It cuts out the four arm pieces, and it removes the legs below 9 cm under the lower hip.
+5. It cuts each limb bone into an upper piece and a lower piece. The lower piece holds the hand or the foot.
+6. It splits the teeth in two meshes. The upper teeth stay with the skull. The lower teeth move with the jaw. It removes the lower jaw from the skull mesh.
+7. It reduces each mesh with vertex clustering. Vertices in one grid cell become one vertex at their mean. The script searches for the cell size that gives no more vertices than the target. The target is capped at 60000 vertices.
+8. It smooths the skin, the arm pieces and the liver with Laplacian smoothing.
+9. It splits the sigmoid colon from the descending colon. See below.
+10. It writes each mesh as 16-bit positions and 16-bit indices. It writes `meshes.bin` and `meta.json` to the output folder.
 
 ### The sigmoid colon
 
@@ -382,10 +449,11 @@ The dataset has no separate sigmoid colon. The script cuts the descending colon 
 - `serve.test.js`: which paths the server maps to files, and which it refuses.
 - `settings.test.js`: defaults, value checks, loading from storage and saving.
 - `cameras.test.js`: the camera list, the saved choice and the camera request.
-- `config.test.js`: the fixed values in `src/config.js`.
+- `config.test.js`: the fixed values in `src/config.js`, the `head` and `jaw` flags of the meshes, and the jaw anchors in `data/meta.json`.
 - `meshdata.test.js`: the decoder. It also checks that `data/meshes.bin` matches `data/meta.json`, and that every mesh the page draws exists.
-- `body.test.js`: the body fit on the simulated pose, the hip rules, the smoothing and the mouth limit.
-- `demo.test.js`: the simulated pose.
+- `body.test.js`: the body fit on the simulated pose, the hip rules, the smoothing, the head tilt, the jaw, the arms and the legs.
+- `face.test.js`: the face crop, the mapping of the `jawOpen` score, and the reading of the face tracker result. It does not load the model.
+- `demo.test.js`: the simulated pose, the head tilt and the jaw of the demo. It also checks that the follower reads the demo head tilt.
 - `geometry.test.js`: the math helpers.
 - `labels.test.js`: the label columns and spacing.
 - `trackers.test.js`: reading the tracker result.
@@ -396,16 +464,21 @@ The dataset has no separate sigmoid colon. The script cuts the descending colon 
 - The page itself: the layout, the controls, the cards and the labels.
 - The 3D rendering and the shaders.
 - The camera and the body tracker with a real person.
+- The face tracker with a real face. `loadFaceTracker` in `src/face.js` is not run by any test.
 
 ### Checks in the browser
 
-Open `?demo`. Check the picture, the labels, the sliders and the touch selection. The demo shows a simulated person, so the fit is known. The browser console shows `window.__gut`, which exists only in demo mode.
+Open `?demo`. Check the picture, the labels, the sliders, the head tilt, the jaw and the touch selection. The demo shows a simulated person, so the fit is known. The browser console shows `window.__gut`, which exists only in demo mode.
 
 ## Known limits and open items
 
 **Not verified with a real camera**
 
 - The fit, the arms and the legs. No one has run X-Ray mode with a real camera on this version.
+- The head tilt. The direction, the size and the stability of the tilt are not checked on a real person.
+- The jaw. The `jawOpen` score on a real open mouth, and the speed of the jaw, are not checked.
+- The face crop at a distance. A small face gives a small crop. The crop is at least 112 camera pixels, and the page scales it up to 256 pixels. That may not be enough for the face tracker.
+- The frame rate on a real laptop, with the pose tracker and the face tracker both running.
 - The direction of the body turn. The demo and the follower use the same convention, so the tests cannot find a wrong sign. If the model turns the wrong way, change the sign in both `src/body.js` and `src/demo.js`.
 - Stability after a person stands up. Possible causes, from a code review: shoulders at the top edge of the picture, hips at the bottom edge, noise in the turn, and a small amplification of noise in turns between 5 and 9 degrees.
 - Leg tracking is weaker than shoulder tracking. The legs can shake.
@@ -415,6 +488,9 @@ Open `?demo`. Check the picture, the labels, the sliders and the touch selection
 
 - A strip of skin behind each shoulder stays on the trunk when the arm moves. The cut at the shoulder is straight.
 - The hips set only the height. A lean to one side is not followed.
+- The head moves only in the picture plane. The page does not follow a nod or a turn of the head.
+- The head tilt divides the width of the ear line and of the shoulder line by the cosine of the body turn (at most 2x), so a turn does not look like a tilt. This is not checked with a real camera.
+- The jaw has one opening value. It does not move sideways. The teeth do not move apart one by one.
 - The fit settings move the arms and legs but do not scale them.
 - There is no keyboard control to turn the 3D model. The lists select organs with the keyboard.
 - Not drawn: the parotid glands, the pharynx and the anal canal. The anus card points at the sphincter mesh.
@@ -430,10 +506,10 @@ Open `?demo`. Check the picture, the labels, the sliders and the touch selection
 
 **Before the page goes on the VANCE Health Hub**
 
-1. Camera tests pass on a laptop and on a phone.
+1. Camera tests pass on a laptop and on a phone. The tests include the head tilt, the jaw and the frame rate.
 2. A clinician reviews the content and the pictures.
 3. VANCE regulatory staff confirm that the tool is outside the medical device rules.
-4. The licence of the MediaPipe files in `vendor/mediapipe/` is confirmed.
+4. The licence of the MediaPipe files in `vendor/mediapipe/` is confirmed. This covers the pose model and the face model.
 5. The hub integration is a separate task. It is in the VANCE-HealthHub-WP repository.
 
 **The project has no licence.** `package.json` has no licence field, and the folder has no licence file. The project licence is not set.
@@ -452,7 +528,9 @@ A dated copy of the BodyParts3D licence page is in the project at `records\bodyp
 
 three.js r160 (`vendor/three.module.js`) is licensed under MIT. The file header says so.
 
-MediaPipe (`vendor/mediapipe/`): the licence is not confirmed. The vendored files do not show the licence or a version number. Confirm both before a public release.
+MediaPipe (`vendor/mediapipe/`): the folder holds the runtime (`vision_bundle.mjs` and `wasm/`), the pose model (`pose_landmarker_lite.task`) and the face model (`face_landmarker.task`). The licence of these files is not confirmed. The vendored files do not show the licence or a version number. Google publishes MediaPipe models under the Apache 2.0 licence. That is a general statement. It does not confirm the licence of these files. Confirm it for each file before a public release.
+
+The project owner's record says that the face model came from Google's MediaPipe model storage on 2026-12-01, in the same download as the pose model. The record gives the size as about 3.7 MB. The repository does not show the download date or the size.
 
 ## Common problems
 
@@ -463,13 +541,15 @@ These messages come from the code. The text in brackets is the cause that the co
 - **"content/gut.json gave HTTP 404"** (or another data file): the server cannot find the file. Check the file path, and start the server again from the project folder.
 - **"The camera is blocked, so this is the view with no camera. Drag to turn the model."**: the browser blocked the camera. Allow camera access for this page in the browser settings. Then select **X-Ray** again.
 - **"Could not start the camera (...). This is the view with no camera."**: the camera failed. The text "this browser does not give a camera to this page" means that the browser has no camera API for this page.
-- **"Could not start the body tracker (...). This is the view with no camera."**: the MediaPipe files did not load. Check that `vendor/mediapipe/` is complete.
+- **"Could not start the body tracker (...). This is the view with no camera."**: the MediaPipe pose files did not load. Check that `vendor/mediapipe/` is complete.
 - **"The camera stopped. This is the view with no camera."**: the camera was unplugged, or its permission was removed, during X-Ray mode.
 - **"No person found. Stand back so that the camera can see your shoulders and your hips."**: the tracker does not see both shoulders with enough confidence. Stand back, and check the light.
 - **"Tracking your shoulders. Stand back to show your hips for a better fit."**: the hips are not visible. The fit uses the shoulders only. It is less exact.
+- **No message, and the jaw stays closed.** This happens when the face tracker fails to load, or when the camera does not see a nose with at least 50% certainty. The rest of X-Ray mode works. Check that `vendor/mediapipe/face_landmarker.task` is in place and complete. Check that the camera sees your face. The page tries to load the face tracker again the next time you select X-Ray.
 - **"The picture stopped with an error: ..."**: a run-time error. The message gives the cause.
 - **`Mesh "<name>": data is outside the buffer`**, **`... index count is not a multiple of 3`** or **`... index N has no vertex`**: `data/meshes.bin` does not match `data/meta.json`. Restore both files, or run the build again.
 - **`MISSING <name> [...]`** (build output): the archive does not have these element files. The script builds the mesh without them. Check that both zip files are in the archive folder.
+- **`FileNotFoundError` for `partof_element_parts.txt` or `isa_element_parts.txt`** (build output): a text file is missing from the archive folder. Both text files are required.
 - **`too many vertices in <name>`** (build output): the mesh has more than 65535 vertices. The build stops.
 - **The port is already in use**: Node reports the error. Start the server with another port, for example `node serve.mjs 9000`.
 - **A failing test named `marks the content as DRAFT` after a sign-off**: this is intended. See "How to change the health text".
