@@ -57,11 +57,33 @@ export function markRelated(listEl, ids) {
     // The mark is a colour, so it also has a text for screen readers and a tooltip.
     if (on) { button.setAttribute("aria-description", "Part of the selected condition"); button.title = "Part of the selected condition"; }
     else { button.removeAttribute("aria-description"); button.removeAttribute("title"); }
+    // A text tag as well as the colour. It is hidden from screen readers, which get the description above.
+    let tag = button.querySelector(".pick-tag");
+    if (on && !tag) { tag = make("span", "pick-tag", "IN CONDITION"); tag.setAttribute("aria-hidden", "true"); button.append(tag); }
+    if (!on && tag) tag.remove();
+  }
+}
+
+// Condition chips: the short name shows; the full name is the tooltip and the accessible name.
+export function renderChips(listEl, entries, short, onSelect) {
+  listEl.replaceChildren();
+  for (const entry of entries) {
+    const button = make("button", "cond", short(entry));
+    button.type = "button";
+    button.dataset.id = entry.id;
+    button.title = entry.name;
+    // The accessible name starts with the visible text (a voice command "click UC" must work), then the full name.
+    const label = short(entry);
+    button.setAttribute("aria-label", label === entry.name ? label : `${label}, ${entry.name}`);
+    button.addEventListener("click", () => onSelect(entry.id));
+    const item = make("li");
+    item.append(button);
+    listEl.append(item);
   }
 }
 
 export function markSelected(listEl, id) {
-  for (const button of listEl.querySelectorAll(".pick")) {
+  for (const button of listEl.querySelectorAll(".pick, .cond")) {
     const on = button.dataset.id === id;
     button.classList.toggle("on", on);
     button.setAttribute("aria-pressed", on ? "true" : "false");

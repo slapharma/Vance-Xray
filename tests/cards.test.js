@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cardSummary } from "../src/cards.js";
 
 // cards.js is imported here in Node with no DOM. That works because it touches the DOM only inside its functions.
-// Only cardSummary is tested: it is pure. markRelated and the render functions need a DOM, and no test in this project has one.
+// Only cardSummary is tested here: it is pure. The DOM functions (renderList, renderChips, markSelected, markRelated) are in cards-dom.test.js, with a fake document.
 const ILEUM = { id: "ileum", name: "Ileum", parts: ["ileum"] };
 const CROHNS = { id: "crohns", name: "Crohn's disease" };
 const START = { eyebrow: "Start here", title: "Follow your food from the mouth to the anus" };

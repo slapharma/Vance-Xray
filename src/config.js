@@ -58,6 +58,16 @@ export const meshesForPart = (part) => PART_MESHES[part] || [part];
 // The label of a part ends at the label point of this mesh (or of this named point).
 export const PART_LABEL_POINT = { mouth: "tongue", anus: "anus" };
 
+// Short names for the condition chips (known abbreviations). The full name stays in the card, the tooltip and for screen readers.
+export const CONDITION_SHORT = {
+  crohns: "Crohn's", uc: "UC", ibd: "IBD", diverticular: "Diverticular", microscopic: "Microscopic colitis", ibs: "IBS", cancer: "Bowel cancer",
+};
+// Own entries only: an id such as "constructor" must not find a property of Object.prototype.
+export const shortName = (condition) => {
+  if (!condition) return "";
+  return Object.hasOwn(CONDITION_SHORT, condition.id) ? CONDITION_SHORT[condition.id] : condition.name;
+};
+
 export const INFLAMED_COLOR = 0xff3b30;
 export const GROWTH_COLOR = 0xb0305f;
 export const POUCH_COLOR = 0xd9a0ff;

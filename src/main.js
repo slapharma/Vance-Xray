@@ -7,9 +7,9 @@ import { loadPoseTracker, readPose } from "./trackers.js";
 import { demoPose, demoPlacement, demoJaw } from "./demo.js";
 import { loadFaceTracker, faceCrop, readJawScore, createJawCalibration, FACE_SIZE } from "./face.js";
 import { validateContent, conditionPicture, organPicture, combinePictures, organsInCondition } from "./content.js";
-import { meshesForPart, PART_LABEL_POINT, ARM_PIECES } from "./config.js";
+import { meshesForPart, PART_LABEL_POINT, ARM_PIECES, shortName } from "./config.js";
 import { videoInputs, chosenCamera, cameraConstraints, cameraGone, cameraForgotten } from "./cameras.js";
-import { renderList, markSelected, markRelated, cardSummary, renderOrganCard, renderConditionCard, renderEmptyCard } from "./cards.js";
+import { renderList, renderChips, markSelected, markRelated, cardSummary, renderOrganCard, renderConditionCard, renderEmptyCard } from "./cards.js";
 
 const el = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -139,8 +139,8 @@ async function loadView() {
   el("notice-model").textContent = content.notice.model;
   // A second click on the selected entry clears it. A condition and an organ can be selected together.
   renderList(el("organ-list"), content.organs, (id) => select({ organId: app.organId === id ? null : id }));
-  renderList(el("condition-list"), content.conditions, (id) => select({ conditionId: app.conditionId === id ? null : id, step: 0 }));
-  el("clear").addEventListener("click", () => select({ organId: null, conditionId: null }));
+  renderChips(el("condition-list"), content.conditions, shortName, (id) => select({ conditionId: app.conditionId === id ? null : id, step: 0 }));
+  el("clear").addEventListener("click", () => { select({ organId: null, conditionId: null }); const first = document.querySelector("#condition-list .cond"); if (first) first.focus(); });
   bindPointer();
   select({ organId: null, conditionId: null });
   return view;
@@ -159,6 +159,7 @@ function currentPicture() {
 function select(change) {
   const { content } = view;
   if (Object.hasOwn(change, "organId")) app.organId = change.organId || null;
+  const conditionBefore = app.conditionId;
   if (Object.hasOwn(change, "conditionId")) { app.conditionId = change.conditionId || null; app.step = change.step || 0; }
   const organ = content.organs.find((entry) => entry.id === app.organId) || null;
   const condition = content.conditions.find((entry) => entry.id === app.conditionId) || null;
@@ -173,7 +174,10 @@ function select(change) {
   el("organ-hint").hidden = related.length === 0;
   el("clear").hidden = !organ && !condition;
   // A condition picture can be on the person's own camera picture. The caption on the picture says what it is.
-  el("stage-caption").hidden = !condition;
+  // It shows for a few seconds when a condition is selected (see showCaption).
+  if (!condition) hideCaption();
+  else if (condition.id !== conditionBefore) showCaption();
+  renderSelected(organ, condition);
 
   // The card: its summary line is always in view (the card starts collapsed); the body holds the condition, then the organ.
   const summary = cardSummary(organ, condition);
@@ -181,14 +185,14 @@ function select(change) {
   el("card-title").textContent = summary.title;
   // The card body is in a closed <details> at the start, so it is not read aloud. This line says what is selected.
   el("card-live").textContent = `${summary.eyebrow}: ${summary.title}`;
-  el("card-more").textContent = condition && condition.steps && condition.steps.length ? "Range slider and more" : "Read more";
+  el("card-more").textContent = condition && condition.steps && condition.steps.length ? "Slider" : "More";
   const card = el("card");
   const parts = [];
   if (condition) {
     const box = document.createElement("section");
     renderConditionCard(box, content, condition, {
       step: app.step,
-      onStep: (index) => { app.step = index; app.needsDraw = true; },
+      onStep: (index) => { app.step = index; app.needsDraw = true; showCaption(); },
       onLinked: (id) => select({ conditionId: id, step: 0 }),
     });
     parts.push(box);
@@ -212,6 +216,53 @@ function select(change) {
   }
   view.orbitGoal = goal;
   app.needsDraw = true;
+}
+
+// The Selected bar: one chip for the condition and one for the organ. Each chip clears its own selection.
+function renderSelected(organ, condition) {
+  const chips = [];
+  const chip = (kind, label, fullName, clear) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "sel-chip " + kind;
+    button.setAttribute("aria-label", "Remove " + fullName);
+    button.append(document.createTextNode(label));
+    const x = document.createElement("span");
+    x.className = "sel-chip-x";
+    x.setAttribute("aria-hidden", "true");
+    x.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    button.append(x);
+    button.addEventListener("click", clear);
+    chips.push(button);
+  };
+  const fullName = (entry, short) => (short === entry.name ? short : `${short}, ${entry.name}`);
+  // After a chip removes itself, the focus goes to the same entry in the list, so a keyboard user does not lose the place.
+  const focusEntry = (selector) => { const target = document.querySelector(selector); if (target) target.focus(); };
+  if (condition) {
+    const id = condition.id;
+    chip("condition", shortName(condition), fullName(condition, shortName(condition)), () => { select({ conditionId: null }); focusEntry(`#condition-list .cond[data-id="${id}"]`); });
+  }
+  if (organ) {
+    const id = organ.id;
+    chip("organ", organ.name, organ.name, () => { select({ organId: null }); focusEntry(`#organ-list .pick[data-id="${id}"]`); });
+  }
+  el("selected-chips").replaceChildren(...chips);
+  el("selected-empty").hidden = chips.length > 0;
+}
+
+// "Example diagram. This is not your body." shows for CAPTION_MS when a condition or its step changes, then fades.
+const CAPTION_MS = 3000;
+let captionTimer = 0;
+function showCaption() {
+  const caption = el("stage-caption");
+  clearTimeout(captionTimer);
+  caption.hidden = false;
+  caption.classList.remove("faded");
+  captionTimer = setTimeout(() => caption.classList.add("faded"), CAPTION_MS);
+}
+function hideCaption() {
+  clearTimeout(captionTimer);
+  el("stage-caption").hidden = true;
 }
 
 function organOfMesh(meshId) {
@@ -330,7 +381,7 @@ function saveLog() {
   const blob = new Blob([JSON.stringify({ points: LOG_POINTS, stage: view ? view.stage.size : null, rows: LOG })], { type: "application/json" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
-  link.download = "gut-xray-tracking-log.json";
+  link.download = "gastro-xray-tracking-log.json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 }
@@ -338,7 +389,8 @@ if (DEBUG && !DEMO) {
   const button = document.createElement("button");
   button.type = "button"; button.className = "text-button"; button.textContent = "Save the tracking log (numbers only)";
   button.addEventListener("click", saveLog);
-  statusEl.after(button);
+  // In the footer: the status is now a pill inside the picture, where the canvas would cover a button.
+  document.querySelector(".footer-line").prepend(button);
 }
 
 // The face tracker runs on every second camera picture, on a crop around the face. It sets view.jaw (0 to 1, or null).
@@ -431,6 +483,7 @@ function showMode(mode) {
   stageEl.dataset.mode = mode;
   el("welcome").hidden = true;
   showBoot(false);
+  if (app.conditionId) showCaption();   // a condition picture appears in this view now: the caption shows for 3 s
   for (const button of document.querySelectorAll(".modes [data-mode]")) {
     const on = button.dataset.mode === mode;
     button.classList.toggle("on", on);
@@ -581,6 +634,27 @@ async function startMirror() {
   }
 }
 
+// ---------- the safety notice ----------
+// The X hides the notice for this visit only (sessionStorage). It shows again on the next visit, and the Safety button
+// in the footer shows it again now. The same text is always in the About tab.
+const NOTICE_KEY = "gastro-xray/notice-closed";
+function bindNotice() {
+  const notice = el("notice"), close = el("notice-close"), open = el("notice-open");
+  let session = null;
+  try { session = window.sessionStorage; } catch { /* blocked: the notice can still be closed for this page */ }
+  const show = (visible) => {
+    notice.hidden = !visible;
+    open.hidden = visible;
+    try { if (session) { if (visible) session.removeItem(NOTICE_KEY); else session.setItem(NOTICE_KEY, "1"); } } catch { /* storage full or blocked */ }
+  };
+  let closed = false;
+  try { closed = Boolean(session && session.getItem(NOTICE_KEY) === "1"); } catch { closed = false; }
+  notice.hidden = closed;
+  open.hidden = !closed;
+  close.addEventListener("click", () => { show(false); open.focus(); });
+  open.addEventListener("click", () => { show(true); close.focus(); });
+}
+
 // ---------- tabs ----------
 function bindTabs() {
   const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
@@ -604,6 +678,7 @@ function bindTabs() {
 
 // ---------- start ----------
 bindTabs();
+bindNotice();
 bindSettings();
 el("start-mirror").addEventListener("click", startMirror);
 el("start-explore").addEventListener("click", () => startExplore());

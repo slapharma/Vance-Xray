@@ -58,6 +58,6 @@ function startedDirectly() {
 }
 
 if (startedDirectly()) {
-  server.on("error", (error) => { console.error(`Gut X-Ray: the server did not start on port ${PORT}: ${error.message}`); process.exitCode = 1; });
-  server.listen(PORT, "127.0.0.1", () => console.log(`Gut X-Ray: http://localhost:${PORT}/  (demo: http://localhost:${PORT}/?demo)`));
+  server.on("error", (error) => { console.error(`Gastro X-Ray: the server did not start on port ${PORT}: ${error.message}`); process.exitCode = 1; });
+  server.listen(PORT, "127.0.0.1", () => console.log(`Gastro X-Ray: http://localhost:${PORT}/  (demo: http://localhost:${PORT}/?demo)`));
 }

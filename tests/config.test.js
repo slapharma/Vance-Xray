@@ -1,9 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { MESHES, ARM_PIECES, LIMBS, PART_MESHES, POSE } from "../src/config.js";
+import { MESHES, ARM_PIECES, LIMBS, PART_MESHES, POSE, CONDITION_SHORT, shortName } from "../src/config.js";
 
 const meta = JSON.parse(readFileSync(new URL("../data/meta.json", import.meta.url), "utf8"));
+const gut = JSON.parse(readFileSync(new URL("../content/gut.json", import.meta.url), "utf8"));
+
+// En dash and em dash, built from code points so that no escape sequence sits in this file.
+const EN_DASH = String.fromCharCode(0x2013);
+const EM_DASH = String.fromCharCode(0x2014);
 
 describe("MESHES arm links", () => {
   it("names only pieces that are in ARM_PIECES in every entry with an arm field", () => {
@@ -148,5 +153,79 @@ describe("data/meta.json jaw anchors", () => {
     const skull = meta.meshes.find((entry) => entry.name === "skull");
     const top = skull.min[1] + skull.size[1];
     assert.ok(meta.anchors.jawPivot[1] < top, `pivot y ${meta.anchors.jawPivot[1]}, skull top ${top}`);
+  });
+});
+
+describe("shortName coverage of content/gut.json", () => {
+  it("gives a short name to every condition id in the content file", () => {
+    const missing = gut.conditions.filter((entry) => !CONDITION_SHORT[entry.id]).map((entry) => entry.id);
+    assert.deepStrictEqual(missing, []);
+  });
+
+  it("gives every condition a short name that is not longer than its full name", () => {
+    const longer = gut.conditions
+      .filter((entry) => shortName(entry).length > entry.name.length)
+      .map((entry) => entry.id);
+    assert.deepStrictEqual(longer, []);
+  });
+
+  it("gives every condition a short name that is not empty", () => {
+    const empty = gut.conditions.filter((entry) => shortName(entry).trim() === "").map((entry) => entry.id);
+    assert.deepStrictEqual(empty, []);
+  });
+
+  it("uses no en dash and no em dash in any short name", () => {
+    const pattern = new RegExp(EN_DASH + "|" + EM_DASH);
+    const dashed = Object.values(CONDITION_SHORT).filter((text) => pattern.test(text));
+    assert.deepStrictEqual(dashed, []);
+  });
+});
+
+describe("shortName exact names", () => {
+  it("gives crohns the short name Crohn's", () => {
+    assert.equal(shortName({ id: "crohns", name: "Crohn's disease" }), "Crohn's");
+  });
+
+  it("gives uc the short name UC", () => {
+    assert.equal(shortName({ id: "uc", name: "Ulcerative colitis" }), "UC");
+  });
+
+  it("gives ibd the short name IBD", () => {
+    assert.equal(shortName({ id: "ibd", name: "Inflammatory bowel disease (IBD)" }), "IBD");
+  });
+
+  it("gives diverticular the short name Diverticular", () => {
+    assert.equal(shortName({ id: "diverticular", name: "Diverticular disease and diverticulitis" }), "Diverticular");
+  });
+
+  it("gives microscopic the short name Microscopic colitis", () => {
+    assert.equal(shortName({ id: "microscopic", name: "Microscopic colitis" }), "Microscopic colitis");
+  });
+
+  it("gives ibs the short name IBS", () => {
+    assert.equal(shortName({ id: "ibs", name: "Irritable bowel syndrome (IBS)" }), "IBS");
+  });
+
+  it("gives cancer the short name Bowel cancer", () => {
+    assert.equal(shortName({ id: "cancer", name: "Colorectal (bowel) cancer" }), "Bowel cancer");
+  });
+});
+
+describe("shortName fallbacks", () => {
+  it("falls back to the full name for an id that is not in the table", () => {
+    assert.equal(shortName({ id: "unknown", name: "Some other condition" }), "Some other condition");
+  });
+
+  it("falls back to the full name for the id constructor, which is not a table entry", () => {
+    // Bug guard: CONDITION_SHORT is a plain object, so an inherited key such as constructor is found by the lookup.
+    assert.equal(shortName({ id: "constructor", name: "Some other condition" }), "Some other condition");
+  });
+
+  it("returns an empty string for null", () => {
+    assert.equal(shortName(null), "");
+  });
+
+  it("returns an empty string for undefined", () => {
+    assert.equal(shortName(undefined), "");
   });
 });

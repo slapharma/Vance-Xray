@@ -1,8 +1,8 @@
-# Gut X-Ray
+# Gastro X-Ray
 
 > **This is not a medical tool.**
 >
-> Gut X-Ray does not diagnose or treat any condition. It takes no health data from you. It gives you no result about your body.
+> Gastro X-Ray does not diagnose or treat any condition. It takes no health data from you. It gives you no result about your body.
 >
 > All health text in this tool is a draft. A clinician must review it before the tool goes on the VANCE Health Hub.
 >
@@ -10,7 +10,7 @@
 
 ## What it is
 
-Gut X-Ray is an educational picture of the digestive system, from the mouth to the anus. It also shows the skeleton. It is made for the VANCE Health Hub (vancehealthhub.co.uk).
+Gastro X-Ray is an educational picture of the digestive system, from the mouth to the anus. It also shows the skeleton. It is made for the VANCE Health Hub (vancehealthhub.co.uk).
 
 You can use the page in two ways:
 
@@ -19,11 +19,17 @@ You can use the page in two ways:
 
 You can select an organ to read what it does. You can select one of the seven Health Hub conditions to see how it can change the gut. You can select both. The picture then shows the condition, and the organ stays in focus.
 
-The folder and the project name are still `gut-explorer`. The page, the title and the buttons say Gut X-Ray.
+The app has had three names: Gut Explorer, then Gut X-Ray, and now Gastro X-Ray. The page, the title and the buttons say Gastro X-Ray. The rename keeps these names:
+
+- The folder and the package name: `gut-explorer` (`package.json`).
+- The repository: `slapharma/Vance-Xray`.
+- The live address: `vance-xray.vercel.app`.
+- The display settings key: `gut-xray/display-v1`. Settings saved under Gut X-Ray are kept.
 
 ## Status
 
 - The page is built and unit-tested. Open it with `?demo` to see it without a camera. See "Run it".
+- The new compact layout was checked in the browser in demo mode at seven window sizes. See "What the layout checks covered". No phone and no camera was used for those checks.
 - One real camera log exists. It is dated 2026-12-01. It covers 66 seconds. The person was seated with hands up, then standing close. This log is the only real-camera evidence. See "What the 2026-12-01 log showed".
 - Nothing after that log is checked with a camera. The fixes made from the log are not checked on a camera either. See "Known limits and open items".
 - No test covers the tracking log or the boot-up screen. The unit tests check the rules, not the camera.
@@ -50,7 +56,7 @@ node "G:\My Drive\CLAUDE\Ai-projects-BRIAN\FableBuild\gut-explorer\serve.mjs"
 The server prints this line:
 
 ```text
-Gut X-Ray: http://localhost:8124/  (demo: http://localhost:8124/?demo)
+Gastro X-Ray: http://localhost:8124/  (demo: http://localhost:8124/?demo)
 ```
 
 The server listens on 127.0.0.1 only. Other computers and phones on your network cannot reach it. To use another port, pass it as the first argument, for example `node serve.mjs 9000`. The `PORT` environment variable also works. The first argument wins over `PORT`.
@@ -120,16 +126,30 @@ The project owner made a tracking log with `?debug` on 2026-12-01. The log is no
 
 ## Use the page
 
-### One screen
+### The screen
 
-The page fits one screen. Four parts make the screen:
+The page fits one screen. The page itself does not scroll. Four parts make the screen:
 
-- **Header.** The title, the camera drop-down (only when it is shown) and the two buttons, X-Ray and No camera.
-- **Stage.** The picture. In X-Ray mode it shows your camera picture with the body drawn on it. In No camera mode it shows the 3D model.
-- **Side panel.** The status line, three tabs (Explore, Display and About) and the information card. The Explore tab holds the conditions and the organs. The panel scrolls inside itself when its content is longer than the panel.
-- **Bottom bar.** The safety notice, the draft mark and the credit for the anatomy data.
+- **Header (52 pixels high).** The title, the camera drop-down and the two buttons, X-Ray and No camera. Each button has an icon. On phones the labels are hidden and the icons stay. The camera drop-down has a camera icon. It shows only when the browser lists two or more video cameras.
+- **Stage.** The picture. In X-Ray mode it shows your camera picture with the body drawn on it. In No camera mode it shows the 3D model. Two items sit on the picture:
+  - **Status pill.** A pill at the top left, with a dot. The dot is green when the page runs normally, red when there is a problem, and grey for a loading step. The pill is hidden on the welcome screen and during the boot-up screen. A red message still shows there, so a failed start says why.
+  - **Stage caption.** "Example diagram. This is not your body." It shows at the bottom of the picture for 3 seconds when you select a condition, or when you move its slider. Then it fades out. It does not show when you select an organ alone.
+- **Side panel.** Three tabs: Explore, Display and About. The Explore tab holds the Selected bar, the information card, the conditions and the organs. The Display tab holds the picture settings. The About tab holds the safety text, the model note and the licence. The panel scrolls inside itself when its content is longer than the panel.
+- **Bottom bar.** The safety notice, the draft mark and the credit for the anatomy data. See "The safety notice and the bottom bar".
 
-The page itself does not scroll. On a window 920 pixels wide or less, the layout changes to one column, and the side panel scrolls. This README does not record a browser check at 1366 by 768 pixels.
+On a window 901 pixels wide or more, the side panel is 360 pixels wide. On a window 900 pixels wide or less, the layout changes to one column. See "Phones and touch screens".
+
+### Phones and touch screens
+
+The layout depends on the window width, the window height and the type of pointer. The rules are in `styles.css`.
+
+- **Window 900 pixels wide or less.** One column. The picture is on top. It takes up to 45% of the screen height. The side panel is below it, and it scrolls inside itself. The header buttons show icons only. The credit in the footer is hidden. The Selected label is hidden on screen, but a screen reader still reads it.
+- **Phone held sideways.** A window 900 pixels wide or less, and 560 pixels high or less. The picture and the side panel sit side by side. The panel is at least 260 pixels wide, and up to 42% of the width.
+- **Short window.** A window more than 900 pixels wide, and 560 pixels high or less. The header is 44 pixels high.
+- **Text size, window 900 pixels wide or less.** The tabs, the organ list, the switches and the card body use 16 pixels. The condition chips and the Selected chips use 15 pixels. The safety notice uses 14 pixels, and the status pill uses 13 pixels. See "Open code issues".
+- **Touch screen (pointer is coarse).** These are at least 44 pixels high: the tabs, the mode buttons, the condition chips, the organ entries, the switches, the Selected chips, the heading of the information card, the heading of "Fit to my body", and the text buttons. The Selected chip X is 32 pixels. The close button of the safety notice is 44 pixels high.
+- **Corners.** Buttons and chips have 9 pixel corners. See "Open code issues" for the buttons that differ.
+- **Safe areas.** The padding of the page uses the safe-area insets of the screen, so the page keeps clear of a phone notch.
 
 ### X-Ray mode
 
@@ -324,7 +344,7 @@ If the saved camera is no longer there, the page uses the default front camera a
 
 The tracking log is a file of numbers. It is for a camera problem. It is only made when you open the page with `?debug`.
 
-In X-Ray mode with a camera, a button under the status line reads **Save the tracking log (numbers only)**. Press it to save the file. The browser downloads it as `gut-xray-tracking-log.json`. The folder depends on your browser's download settings. The page makes the file in the browser. Nothing is sent.
+In X-Ray mode with a camera, a button that follows the status reads **Save the tracking log (numbers only)**. Press it to save the file. The browser downloads it as `gastro-xray-tracking-log.json`. The folder depends on your browser's download settings. The page makes the file in the browser. Nothing is sent.
 
 The file holds these parts:
 
@@ -347,7 +367,9 @@ Drag the model to turn it. Use the mouse wheel to zoom. On a touch screen, pinch
 
 ### The Explore tab
 
-The Explore tab holds two lists. The first list has the seven conditions of the Health Hub. The second list, "The journey of your food", has the 13 organs. The organs are in order, from the mouth to the anus:
+The Selected bar is at the top of the tab. It stays at the top while the list scrolls. It shows one chip for the condition and one chip for the organ. The condition chip shows the short name of the condition. The organ chip shows the organ name. Select a chip to remove that selection only. The **Clear** button removes both selections. It shows only when something is selected. With nothing selected, the bar reads "A condition, an organ, or one of each".
+
+The Explore tab holds two lists. The first list has the seven conditions of the Health Hub. The second list, headed "Journey of your food", has the 13 organs. The organs are in order, from the mouth to the anus:
 
 1. Mouth and salivary glands
 2. Oesophagus (food pipe)
@@ -373,13 +395,15 @@ The seven conditions are:
 6. Irritable bowel syndrome (IBS)
 7. Colorectal (bowel) cancer
 
+The condition chips show short names: Crohn's, UC, IBD, Diverticular, Microscopic colitis, IBS and Bowel cancer. The full name is in the tooltip, and a screen reader reads it. The short names are in `CONDITION_SHORT` in `src/config.js`.
+
 **Selecting.**
 
 - Select an entry to show it. Select the same entry again to clear it.
 - A condition and an organ can be selected at the same time. The picture then shows the condition. The organ stays in focus.
-- The organs that the selected condition involves are marked. The label reads "Marked: part of the condition". An organ is marked when one of its parts is in the condition's picture (`organsInCondition` in `src/content.js`). For example, Crohn's disease marks the ileum, the caecum, the colon and the rectum.
+- The organs that the selected condition involves are marked. The list heading shows "Purple: in the condition". Each marked organ has a purple bar on its left. On phones it also shows the text "IN CONDITION". A marked organ has the tooltip and the screen reader text "Part of the selected condition". An organ is marked when one of its parts is in the condition's picture (`organsInCondition` in `src/content.js`). For example, Crohn's disease marks the ileum, the caecum, the colon and the rectum.
 - Inflammatory bowel disease marks no organs. It is a group name, and it has no picture of its own.
-- **Clear the selection** clears both the condition and the organ. The button shows only when something is selected.
+- **Clear** clears both the condition and the organ. It shows only when something is selected.
 - Touch or click an organ in the picture to select it. The selected condition stays. A touch selects an organ when the pointer moves less than 6 pixels in total. In No camera mode, a larger movement turns the model. In X-Ray mode, dragging does not turn the model.
 - Only the digestive organs and the three accessory organs (liver, gallbladder and pancreas) respond to a touch. The bones and the body outline do not.
 
@@ -390,7 +414,7 @@ The seven conditions are:
 - A condition: "Condition", with the condition name.
 - Both: "Condition and organ", with a line like "Crohn's disease: Small bowel: ileum".
 
-Select **Read more** to open the card. Open, the card shows the condition first, then the organ. The organ card shows the organ text and its sources. When a condition with a range slider is selected, the summary says **Range slider and more**. The summary stays at the top when the open card scrolls. A hidden line tells a screen reader what is selected, because the text in a closed card is not read. An organ that is part of the condition also has the text "Part of the selected condition" for a screen reader and as a tooltip.
+Select **More** to open the card. When the selected condition has a slider, the button reads **Slider** instead. When the card is open, the button reads **Close**. Open, the card shows the condition first, then the organ. The organ card shows the organ text and its sources. The summary line scrolls with the panel. The Selected bar does not. A hidden line tells a screen reader what is selected, because the text in a closed card is not read. An organ that is part of the condition also has the text "Part of the selected condition" for a screen reader and as a tooltip.
 
 The condition card shows what changes, the typical symptoms, when to get help, a link to the full guide on the Health Hub, and the sources. It shows the linked conditions as buttons. The IBD card links to Crohn's disease, ulcerative colitis and microscopic colitis.
 
@@ -398,7 +422,7 @@ Four conditions have a slider: Crohn's disease, Ulcerative colitis, Diverticular
 
 Microscopic colitis and IBS have no slider. Their pictures do not change. The page highlights the part of the gut that the condition involves. Inflammatory bowel disease has no picture and no slider.
 
-When a condition is selected, the picture has the caption "Example diagram. This is not your body."
+When you select a condition, or move its slider, the stage caption "Example diagram. This is not your body." shows for 3 seconds and then fades. See "The screen".
 
 ### Display settings
 
@@ -412,7 +436,7 @@ Open the **Display** tab to change the picture. The settings are saved in this b
 | Body outline | `outline` | Shows the outline of the body. | On |
 | Look: X-ray, Solid | `look` | X-ray draws glowing edges. Solid draws lit surfaces. | X-ray |
 | Brightness | `brightness` | Sets the strength of the picture. Range 0.3 to 2.2. | 1 |
-| Real picture visible | `real` | Sets how much of the camera picture shows through the dark cover. X-Ray mode only. | 35% |
+| Real picture | `real` | Sets how much of the camera picture shows through the dark cover. X-Ray mode only. | 35% |
 | Fit: Size | `size` | Scales the model. Range 70% to 140%. X-Ray mode only. | 100% |
 | Fit: Width | `width` | Stretches the model sideways. Range 80% to 125%. X-Ray mode only. | 100% |
 | Fit: Height | `height` | Stretches the model up and down. Range 80% to 125%. X-Ray mode only. | 100% |
@@ -420,17 +444,21 @@ Open the **Display** tab to change the picture. The settings are saved in this b
 | Fit: Up / down | `shiftY` | Moves the model up and down. Range -8 cm to 8 cm. X-Ray mode only. | 0 cm |
 | Reset the fit | none | Sets the five fit settings to their defaults. | None |
 
-The "Fit to my body" box and the "Real picture visible" row show only in X-Ray mode.
+The "Fit to my body" box and the "Real picture" row show only in X-Ray mode.
 
 The fit settings move the model. They do not scale the arms, the hands and the legs.
 
-### The bottom bar and the draft mark
+### The safety notice and the bottom bar
 
-The bottom bar shows the safety notice from `content/gut.json`:
+The bottom bar shows the safety notice. The text comes from `content/gut.json`:
 
 > This is an educational picture. It cannot diagnose or treat any condition. In an emergency call 999. For urgent advice that is not an emergency, call NHS 111. For anything else, speak to your GP or specialist team.
 
-The bottom bar also shows the draft mark, and the credit for BodyParts3D.
+The notice has an X button. The X hides the notice for this visit only. The page keeps the choice in sessionStorage, under the key `gastro-xray/notice-closed`. Browsers keep sessionStorage for one tab. A reload in the same tab keeps the notice hidden. A new tab shows it again. The **Safety** button in the footer shows the notice again at once. The About tab always holds the full safety text.
+
+On a window 900 pixels wide or less, the notice shows a short line instead: "Emergency: 999. Urgent advice: NHS 111. More in About."
+
+The bottom bar also shows the draft mark, and the credit for BodyParts3D. On a window 900 pixels wide or less, the credit is hidden.
 
 The draft mark reads "Draft text, not yet checked by a clinician." It shows while the `reviewStatus` text in `content/gut.json` starts with DRAFT. The page no longer shows a red banner. The draft mark is the only draft notice on screen.
 
@@ -485,16 +513,16 @@ The text that is not in `content/gut.json` is in `index.html` (the welcome text,
 ## How it works
 
 - **`serve.mjs`**: a static file server. It listens on 127.0.0.1.
-- **`index.html`**: the page layout, the header, the stage, the boot-up screen, the side panel with three tabs (Explore, Display and About), the information card and the bottom bar. The information card is a closed `details` element. It loads `src/main.js` as a module. The import map sends `three` to `vendor/three.module.js`.
-- **`styles.css`**: the layout and the boot-up screen. It loads no other file.
-- **`src/main.js`**: start-up, the controls, the camera start and its fallback, the Explore selection, touch and wheel handling, the boot-up screen, the tracking log and the frame loop. `select` changes the organ and the condition together. `currentPicture` combines the two pictures. `detectFace` runs the face tracker on every second new camera picture, and closes the jaw when the hip fit is on. The frame loop runs the pose tracker on each new camera picture. It starts the face tracker in the background, after the pose tracker loads.
-- **`src/config.js`**: fixed values. `MESHES` lists every mesh that is drawn, with the flags `head` and `jaw`. `POSE` holds the tracker point numbers, including the ears, the mouth corners and the hand points (17 to 20). `LIMBS` holds the pieces of each arm (upper, lower and hand) and each leg (upper and lower). Each arm has its hand points and its knuckle anchor. `ARM_PIECES` lists the ten limb pieces. `HAND_SCALE_LIMITS` holds the hand size limits, 0.7 and 2.2. `HIP_VISIBILITY` is 0.3. `POSE_MODEL` and `FACE_MODEL` are the model paths.
+- **`index.html`**: the page layout, the header, the stage (with the status pill and the stage caption), the boot-up screen, the side panel with three tabs (Explore, Display and About), the Selected bar, the information card and the bottom bar. The information card is a closed `details` element. It loads `src/main.js` as a module. The import map sends `three` to `vendor/three.module.js`.
+- **`styles.css`**: the layout, the header, the status pill, the stage caption, the Selected bar, the information card, the phone rules, the touch rules and the boot-up screen. It loads no other file. Buttons and chips use the radius `--button-radius`, which is 9 pixels.
+- **`src/main.js`**: start-up, the controls, the camera start and its fallback, the Explore selection, touch and wheel handling, the boot-up screen, the tracking log and the frame loop. `select` changes the organ and the condition together. `renderSelected` draws the Selected bar, with one chip for the condition and one for the organ. `showCaption` shows the stage caption, and `hideCaption` hides it. The caption shows for `CAPTION_MS` (3 seconds). `setStatus` sets the text of the status and its dot: `ok` is green, `bad` is red, and no tone is grey. `bindNotice` handles the X and the Safety button, and it uses the key `gastro-xray/notice-closed`. `saveLog` makes the tracking log file, `gastro-xray-tracking-log.json`. `currentPicture` combines the two pictures. `detectFace` runs the face tracker on every second new camera picture, and closes the jaw when the hip fit is on. The frame loop runs the pose tracker on each new camera picture. It starts the face tracker in the background, after the pose tracker loads.
+- **`src/config.js`**: fixed values. `MESHES` lists every mesh that is drawn, with the flags `head` and `jaw`. `POSE` holds the tracker point numbers, including the ears, the mouth corners and the hand points (17 to 20). `LIMBS` holds the pieces of each arm (upper, lower and hand) and each leg (upper and lower). Each arm has its hand points and its knuckle anchor. `ARM_PIECES` lists the ten limb pieces. `HAND_SCALE_LIMITS` holds the hand size limits, 0.7 and 2.2. `HIP_VISIBILITY` is 0.3. `POSE_MODEL` and `FACE_MODEL` are the model paths. `CONDITION_SHORT` holds the short names of the condition chips. `shortName` returns the short name of a condition, or its full name when the id is not in the table.
 - **`src/body.js`**: the body follower. It finds the trunk, the turn, the head tilt, the arms, the hands and the legs in each camera picture. It rejects the frames that break the rules in "Frames that give no fit". It sets the trunk proportion and its limits. When the shoulders are not usable, it gives the fit from the hips. It also holds the jaw value and moves it toward the value from the face tracker.
 - **`src/face.js`**: the face tracker. It loads the face model, makes the square crop around the face, reads the `jawOpen` score, and learns the closed level of the mouth (`createJawCalibration`).
 - **`src/geometry.js`**: pure math for the fit, the turn, the head tilt and the smoothing. `solveTrunkFit` rejects a hip measurement outside its limits.
 - **`src/stage.js`**: the three.js scene. In X-Ray mode, a flat camera works in picture pixels. The skull and the mouth meshes sit in a head group. The head group tilts about the `neck` anchor and keeps its own shape (`headMatrix`). The jaw meshes sit in a jaw group inside the head group. The jaw group turns about the `jawPivot` anchor. `placeArms` gives each of the ten limb pieces its own matrix. Each piece moves by the difference between the tracked root and the trunk's root, so it stays on the trunk's shoulder or hip. The hand uses the shift of its arm. In No camera mode, a perspective camera orbits the model.
 - **`src/content.js`**: `validateContent` checks the content file. `conditionPicture` turns a condition step into mesh levels. `organPicture` gives the organ's meshes in focus. `combinePictures` joins the condition picture and the organ picture: the condition's picture is kept, and the organ's meshes are added to the focus. `organsInCondition` lists the organs that the condition's picture involves.
-- **`src/cards.js`**: the lists and the cards. `renderList` builds a list. `markSelected` marks the selected entry. `markRelated` marks the organs that the selected condition involves. `cardSummary` gives the summary line of the card. `renderOrganCard`, `renderConditionCard` and `renderEmptyCard` build the card bodies.
+- **`src/cards.js`**: the lists and the cards. `renderList` builds the organ list. `renderChips` builds the condition chips with their short names. The full name is the tooltip and the aria-label. `markSelected` marks the selected entry. `markRelated` marks the organs that the selected condition involves. `cardSummary` gives the summary line of the card. `renderOrganCard`, `renderConditionCard` and `renderEmptyCard` build the card bodies.
 - **`src/overlay.js`** and **`src/labels.js`**: the organ names and their lines.
 - **`src/cameras.js`**: the camera list, the saved choice and the camera request. Pure functions.
 - **`src/settings.js`**: the display settings schema, the checks and the storage.
@@ -579,20 +607,21 @@ The dataset has no separate sigmoid colon. The script cuts the descending colon 
 
 ## Tests
 
-The suite has 646 tests in 15 files in `tests\`. The count comes from the project owner's run on 2026-12-01. This README did not run the suite.
+The suite has 692 tests in 16 files in `tests\`. The count comes from the project owner. A static count of the `it(` and `test(` calls in the files also gives 692. This README did not run the suite.
 
 - `content-safety.test.js`: the rules for the real content file. See "Safety rules".
 - `content.test.js`: the content checks, one case at a time, and the picture functions. The tests for `combinePictures` check the join of a condition picture and an organ picture. The tests for `organsInCondition` check which organs a condition marks. For example, Crohn's disease marks the ileum, the caecum, the colon and the rectum.
 - `serve.test.js`: which paths the server maps to files, and which it refuses.
 - `settings.test.js`: defaults, value checks, loading from storage and saving.
 - `cameras.test.js`: the camera list, the saved choice and the camera request.
-- `config.test.js`: the fixed values in `src/config.js`. It checks the ten pieces in `ARM_PIECES`, and the `head` and `jaw` flags of the meshes. It checks the hand entries in `LIMBS`: the hand points (17 and 19 for the left, 18 and 20 for the right), the knuckle anchors, and that each knuckle lies 6 to 12 cm from its wrist. It also checks the hand meshes and the hand bones in `data/meta.json`, and the jaw anchors.
+- `config.test.js`: the fixed values in `src/config.js`. It checks the ten pieces in `ARM_PIECES`, and the `head` and `jaw` flags of the meshes. It checks the hand entries in `LIMBS`: the hand points (17 and 19 for the left, 18 and 20 for the right), the knuckle anchors, and that each knuckle lies 6 to 12 cm from its wrist. It also checks the hand meshes and the hand bones in `data/meta.json`, and the jaw anchors. It checks the short names of the condition chips, `CONDITION_SHORT` and `shortName`. Each condition id in `content/gut.json` has a short name. No short name is longer than its full name, or empty. No short name has an en dash or an em dash. `shortName` returns the full name for an unknown id, and for the id `constructor`. It returns an empty string for null and for undefined.
 - `meshdata.test.js`: the decoder. It also checks that `data/meshes.bin` matches `data/meta.json`, and that every mesh the page draws exists.
 - `body.test.js`: the body fit on the simulated pose, the hip rules, the hip fit when the shoulders are out of view, the hip scale, the smoothing, the limit on the turn speed, the head tilt, the jaw, the arms and the legs. The guard tests check these rules: a frame with the hips above the shoulders gives no fit and does not change the state, the shoulders must be at least 0.06 of the width apart, and the hips must be at least 0.03 of the width apart for the hip fit. The proportion tests check the limits of 0.8 to 1.25, the rule that a measurement outside the limits is not used, and the return to 1 over 4000 ms when no hips are in view. The hand tests check these rules: the size limits (0.7 and 2.2 times the forearm), the 2.5 cm rule, the start and keep visibility, the wrist kept on the tracked wrist, no smoothing when the hand changes source, the 350 ms hold with the arm, and the left and right points.
 - `hipguard.test.js`: the hip fit for a person at a desk. Guessed hips that are not clearly below the nose are not used. A control test shows that hips clearly below the nose are used. Another test shows that the rule needs a nose that is at least 50% sure.
 - `face.test.js`: the face crop, the reading of the face tracker result, and the jaw calibration (`createJawCalibration`). The calibration tests check the start at 0.2, the reset, the closed mouth values from the 2026-12-01 log (0.13 and 0.27), the rise limit of 0.02 per second, the start margin of 0.1 above the closed level, the drop to a lower score at once, and the handling of null scores. The tests do not load the model.
 - `demo.test.js`: the simulated pose, the head tilt and the jaw of the demo. It also checks that the follower reads the demo head tilt. The hand tests check that each hand reaches `DEMO_HAND_SCALE` times the forearm within 1% after it settles, and that the hand points land on the demo's knuckle points on the first frame at 4 s.
-- `cards.test.js`: `cardSummary` only. It checks the summary line with nothing selected, with one selection and with both. It checks that the function does not change its inputs. `markRelated` and the render functions need a DOM, and no test in this project has one.
+- `cards.test.js`: `cardSummary` only. It checks the summary line with nothing selected, with one selection and with both. It checks that the function does not change its inputs. The `cardSummary` tests do not need a DOM.
+- `cards-dom.test.js`: `renderList`, `renderChips`, `markSelected` and `markRelated` in `src/cards.js`, with a small fake DOM written in the test file. The fake DOM supports class selectors only, and it throws on any other selector. The tests check the chip text, the class `cond`, the data id, the tooltip, the aria-label, the click callbacks, the `on` class and `aria-pressed`, the `related` class, the IN CONDITION tag and its aria-hidden, the aria-description and the title. They do not test `renderOrganCard`, `renderConditionCard` or `renderEmptyCard`.
 - `geometry.test.js`: the math helpers.
 - `labels.test.js`: the label columns and spacing.
 - `trackers.test.js`: reading the tracker result.
@@ -600,18 +629,31 @@ The suite has 646 tests in 15 files in `tests\`. The count comes from the projec
 ### What the tests do not cover
 
 - The build script `tools/build_meshes.py`. No test runs it.
-- The page itself: the layout, the controls, the cards and the labels.
+- The page itself: the layout, the controls, the cards and the labels. The layout in `styles.css` was checked by hand in demo mode only. See "What the layout checks covered".
 - The boot-up screen and the tracking log.
 - The 3D rendering and the shaders.
 - The camera and the body tracker with a real person, including the hip fit, the hands, the trunk proportion and the jaw.
 - The face tracker with a real face. `loadFaceTracker` in `src/face.js` is not run by any test.
-- `markRelated` and the render functions in `src/cards.js`.
+- `renderConditionCard`, `renderOrganCard` and `renderEmptyCard` in `src/cards.js`. Their DOM is not tested.
 
 ### Checks in the browser
 
 Open `?demo`. Check the picture, the labels, the sliders, the head tilt, the jaw, the hands and the touch selection. The demo shows a simulated person, so the fit is known. The shoulders leave the picture from 9 s to 14 s of every 20 s. Check the picture in that phase for the hip fit. The status line does not change in demo mode, so it does not show the hip fit message. The browser console shows `window.__gut`, which exists only in demo mode.
 
-On the Explore tab, select a condition, then an organ. Check that the picture shows the condition, that the organ stays in focus, and that the organ is marked in the list. Check that the card summary reads "Condition and organ".
+On the Explore tab, select a condition, then an organ. Check that the picture shows the condition, that the organ stays in focus, and that the organ is marked in the list. Check that the card summary reads "Condition and organ", and that the Selected bar shows two chips.
+
+### What the layout checks covered
+
+The project owner ran these checks in the browser. They used demo mode (`?demo`), with no camera. The window sizes were 1366 by 768, 1024 by 768, 768 by 1024, 932 by 430, 390 by 844, 375 by 812 and 360 by 740 pixels. At each size, the checks looked for:
+
+- no page scroll,
+- no horizontal overflow,
+- the footer in view,
+- no errors in the browser console.
+
+At the touch sizes, the checks also looked for 44 pixel targets.
+
+These checks did not use a real phone or a real camera. The 44 pixel check covers the controls listed under "Phones and touch screens". Two controls are smaller. See "Open code issues".
 
 ## Known limits and open items
 
@@ -640,6 +682,8 @@ These issues come from the code. They are not documented as correct behaviour. F
 
 - **Closed: the tracker points 17 to 20 are at the knuckles.** The 2026-12-01 log showed that the wrist to the middle of the hand points is 7.6 cm, against 8.2 cm in the model. The hand-to-forearm ratio is 0.38, against 0.35 in the model. This is one person and one camera. The 80 degree turn limit and the 0.7 to 2.2 size limit still apply.
 - **A shoulder fault gives no fit, even when the hips are usable.** When the shoulders are in view but reversed, tilted more than 60 degrees or closer than 6% of the width, `follow` returns before it checks the hips. The hip fit is not tried for that frame. A person whose shoulders fail this rule loses the model after 400 ms, even with the hips in view.
+
+- **Some text on phones is under 16 pixels.** The condition chips and the Selected chips are 15 pixels. The safety notice and the Selected empty line are 14 pixels. The linked-condition buttons are 14 pixels. The status pill is 13 pixels. The eyebrow labels are 12 pixels. Check these on a real phone before you rely on the 16 pixel rule.
 
 **Accepted limits**
 
